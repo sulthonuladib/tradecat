@@ -5,7 +5,7 @@
 // @supportURL   https://github.com/sulthonuladib/tradecat/issues
 // @updateURL    https://raw.githubusercontent.com/sulthonuladib/tradecat/main/dist/tradecat-idr.user.js
 // @downloadURL  https://raw.githubusercontent.com/sulthonuladib/tradecat/main/dist/tradecat-idr.user.js
-// @version      0.4.6
+// @version      0.4.7
 // @description  IDR price beside every orderbook price, Total (USDT) replaced by IDR volume, plus deposit/withdraw status with chain details and quick Deposit/Withdraw buttons. Works on gate.com, mexc.fm, binance.com, kucoin.com and bybit.com; Indodax gets a compact fee + 1% margin readout.
 // @author       sulthonuladib
 // @license      MIT
@@ -2594,7 +2594,7 @@ coin:
 
   // src/lib/coininfo.ts
   var CACHE_TTL = 10 * 60 * 1000;
-  var CACHE_PREFIX = "coininfo.v2";
+  var CACHE_PREFIX = "coininfo.v3";
   var cacheKey = (site, coin) => `${CACHE_PREFIX}.${site}.${coin}`;
   var num2 = (value) => {
     if (value === null || value === undefined || value === "")
@@ -2621,50 +2621,39 @@ coin:
   function chainNameOf(chain) {
     return String(chain?.chainName ?? chain?.chain ?? chain?.network ?? chain?.name ?? "").trim().toUpperCase();
   }
-  var emptyChain = (name) => ({
-    name,
-    deposit: true,
-    withdraw: true,
-    depositDelayed: false,
-    withdrawDelayed: false,
-    fee: null,
-    feePercent: null,
-    minWithdraw: null,
-    maxWithdraw: null
-  });
   function coinsDeposit(chains, fallback = true) {
     return chains.length ? chains.some((chain) => chain.deposit) : fallback;
   }
   function coinsWithdraw(chains, fallback = true) {
     return chains.length ? chains.some((chain) => chain.withdraw) : fallback;
   }
-  function gateInfoFrom(chainsRaw, feeBody, coin) {
-    const fees = new Map;
-    let priceUsdt = null;
-    let needsLogin = false;
-    const message = String(feeBody?.resMsg?.message ?? feeBody?.message ?? "");
-    if (feeBody && (Number(feeBody?.resMsg?.code) === 1000 || /log ?in|login first/i.test(message))) {
-      needsLogin = true;
-    } else if (feeBody) {
-      priceUsdt = num2(feeBody?.datas?.rate_usdt ?? feeBody?.datas?.rateUsdt);
-      for (const chain of listOf(feeBody?.datas?.chains)) {
-        const name = chainNameOf(chain);
-        if (!name)
-          continue;
-        fees.set(name, {
-          fee: num2(chain?.withdraw_txfee ?? chain?.withdraw_fee ?? chain?.withdrawFix),
-          percent: num2(chain?.withdraw_percent ?? chain?.withdrawPercent),
-          min: num2(chain?.withdraw_min ?? chain?.withdrawMin),
-          max: num2(chain?.withdraw_max ?? chain?.withdrawMax)
-        });
-      }
-    }
+  function gateInfoFrom(feeBody, coin, chainsRaw) {
     const chains = [];
+    const seen = new Set;
+    const symbol = coin.toUpperCase();
+    const entry = listOf(feeBody?.data?.list ?? feeBody?.list).find((row) => String(row?.coin ?? "").toUpperCase() === symbol);
+    for (const raw of listOf(entry?.chains)) {
+      const name = chainNameOf(raw);
+      if (!name || seen.has(name))
+        continue;
+      seen.add(name);
+      chains.push({
+        name,
+        deposit: !asBool(raw?.is_deposit_disabled, false),
+        withdraw: !asBool(raw?.is_withdraw_disabled, false),
+        depositDelayed: false,
+        withdrawDelayed: false,
+        fee: num2(raw?.withdraw_txfee ?? raw?.withdraw_fee),
+        feePercent: num2(raw?.withdraw_fee_percent ?? raw?.withdraw_percent),
+        minWithdraw: num2(raw?.withdraw_amount_mini ?? raw?.withdraw_min),
+        maxWithdraw: num2(raw?.withdraw_amount_maxi ?? raw?.withdraw_max)
+      });
+    }
     for (const raw of listOf(chainsRaw)) {
       const name = chainNameOf(raw);
-      if (!name)
+      if (!name || seen.has(name))
         continue;
-      const fee = fees.get(name);
+      seen.add(name);
       const disabled = asBool(raw?.is_disabled, false);
       chains.push({
         name,
@@ -2672,21 +2661,10 @@ coin:
         withdraw: !disabled && !asBool(raw?.is_withdraw_disabled, false),
         depositDelayed: asBool(raw?.deposit_delayed, false),
         withdrawDelayed: asBool(raw?.withdraw_delayed, false),
-        fee: fee?.fee ?? null,
-        feePercent: fee?.percent ?? null,
-        minWithdraw: num2(raw?.withdraw_amount_min ?? raw?.withdraw_min) ?? fee?.min ?? null,
-        maxWithdraw: num2(raw?.withdraw_amount_max ?? raw?.withdraw_max) ?? fee?.max ?? null
-      });
-    }
-    for (const [name, fee] of fees) {
-      if (chains.some((chain) => chain.name === name))
-        continue;
-      chains.push({
-        ...emptyChain(name),
-        fee: fee.fee,
-        feePercent: fee.percent,
-        minWithdraw: fee.min,
-        maxWithdraw: fee.max
+        fee: null,
+        feePercent: null,
+        minWithdraw: num2(raw?.withdraw_amount_min ?? raw?.withdraw_min),
+        maxWithdraw: num2(raw?.withdraw_amount_max ?? raw?.withdraw_max)
       });
     }
     return {
@@ -2694,10 +2672,10 @@ coin:
       deposit: coinsDeposit(chains),
       withdraw: coinsWithdraw(chains),
       chains,
-      priceUsdt,
-      source: needsLogin ? "gate:wallet/currency_chains (login for fees)" : "gate:wallet/currency_chains + json_svr",
+      priceUsdt: null,
+      source: "gate:getCoinsDepositWithdrawFee",
       updatedAt: Date.now(),
-      needsLogin
+      needsLogin: false
     };
   }
   function mexcInfoFrom(body, coin) {
@@ -2880,6 +2858,7 @@ coin:
     };
   }
   var gateChainsUrl = (coin) => `https://api.gateio.ws/api/v4/wallet/currency_chains?currency=${encodeURIComponent(coin)}`;
+  var gateFeeUrl = (coin) => `/api/web/v1/withdraw/depositwithdraw/getCoinsDepositWithdrawFee?keyword=${encodeURIComponent(coin)}&page_size=50`;
   var gateTickerUrl = (coin) => `https://api.gateio.ws/api/v4/spot/tickers?currency_pair=${encodeURIComponent(coin)}_USDT`;
   var mexcCurrencyUrl = (coin) => `/api/platform/asset/api/asset/spot/currency/v3?currency=${encodeURIComponent(coin)}`;
   var mexcTickerUrl = (coin) => `https://api.mexc.com/api/v3/ticker/price?symbol=${encodeURIComponent(coin)}USDT`;
@@ -2892,15 +2871,9 @@ coin:
   async function gateFeeBody(coin) {
     if (typeof fetch !== "function")
       throw new Error("fetch unavailable");
-    const csrf = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/)?.[1];
-    const headers = { "content-type": "application/x-www-form-urlencoded" };
-    if (csrf)
-      headers["Csrftoken"] = decodeURIComponent(csrf);
-    const response = await fetch("/json_svr/query?u=116", {
-      method: "POST",
+    const response = await fetch(gateFeeUrl(coin), {
       credentials: "same-origin",
-      headers,
-      body: new URLSearchParams({ type: "getWithdrawChainsInfo", curr_type: coin }).toString()
+      headers: { accept: "application/json" }
     });
     if (!response.ok)
       throw new Error(`HTTP ${response.status}`);
@@ -3008,21 +2981,30 @@ coin:
         return cached;
     }
     if (site === "gate") {
-      let chainsRaw = [];
       let feeBody = null;
-      try {
-        chainsRaw = await requestJson(gateChainsUrl(coin));
-      } catch (error) {
-        log("gate currency_chains failed", error);
-      }
+      let chainsRaw = [];
+      let answered = false;
       try {
         feeBody = await gateFeeBody(coin);
+        answered = true;
       } catch (error) {
-        log("gate withdraw fee request failed", error);
+        log("gate deposit/withdraw fee table failed", error);
       }
-      if (!listOf(chainsRaw).length && !feeBody)
-        return unavailable(coin, "Gate API unreachable");
-      const info = gateInfoFrom(chainsRaw, feeBody, coin);
+      const info = gateInfoFrom(feeBody, coin);
+      if (!info.chains.length) {
+        try {
+          chainsRaw = await requestJson(gateChainsUrl(coin));
+          answered = true;
+          Object.assign(info, gateInfoFrom(feeBody, coin, chainsRaw));
+        } catch (error) {
+          log("gate currency_chains failed", error);
+        }
+      }
+      if (!info.chains.length) {
+        if (!answered)
+          return unavailable(coin, "Gate API unreachable");
+        info.error = "Coin is not listed on Gate";
+      }
       if (info.priceUsdt == null)
         info.priceUsdt = await gatePriceUsdt(coin);
       setStored(cacheKey(site, coin), info);

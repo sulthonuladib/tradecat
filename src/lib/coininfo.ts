@@ -1,20 +1,26 @@
 /**
  * Deposit / withdraw availability, network list, fees and limits per coin.
  *
- * Both exchanges expose the useful data on **same-origin, logged-in** web
- * endpoints, not on their public API:
+ * The useful data lives on the web endpoints the exchange pages themselves use,
+ * not on the public trading API:
  *
- *   gate.com   GET  /wallet/currency_chains?currency=COIN   (public: chains,
- *              deposit/withdraw flags, min withdraw)
- *              POST /json_svr/query?u=116                   (session: per-chain
- *              withdraw_txfee + rate_usdt, csrftoken header)
+ *   gate.com   GET  /api/web/v1/withdraw/depositwithdraw/
+ *                   getCoinsDepositWithdrawFee?keyword=COIN&page_size=50
+ *              (public: data.list[].chains[] with withdraw_txfee,
+ *              withdraw_fee_percent, deposit/withdraw flags and limits)
+ *              GET  /wallet/currency_chains?currency=COIN   (public fallback:
+ *              chain list, flags, min withdraw)
  *   mexc.fm    GET  /api/platform/asset/api/asset/spot/currency/v3?currency=COIN
  *              (session: data.chains[].chainName/enableDeposit/enableWithdraw/
  *              withdrawFee/withdrawMin + data.currencyPrice)
  *
- * The MEXC one is the endpoint the reference script used; our previous code hit
- * a signed API and a `.com` URL, which always failed. Fees need a login, so the
- * model carries `needsLogin` and the panel degrades to status-only.
+ * Gate used to hide per-chain fees behind the session gateway
+ * `POST /json_svr/query?u=116` (`type=getWithdrawChainsInfo`). That handler is
+ * retired: it still answers 200 with `Content-Type: application/json`, but the
+ * body is the plain text `getWithdrawChainsInfo, , `, so `response.json()`
+ * throws and every fee silently disappears. The public fee table below replaced
+ * it. Exchanges that still gate fees behind a login set `needsLogin`, and the
+ * panel degrades to status-only.
  *
  * Fee display: fee is in coin units; `priceUsdt` (from the response or the
  * public ticker) times the USDT/IDR rate turns it into rupiah.
@@ -51,7 +57,7 @@ export interface CoinInfo {
 }
 
 const CACHE_TTL = 10 * 60 * 1000;
-const CACHE_PREFIX = 'coininfo.v2';
+const CACHE_PREFIX = 'coininfo.v3';
 
 const cacheKey = (site: SiteId, coin: string): string => `${CACHE_PREFIX}.${site}.${coin}`;
 
@@ -79,18 +85,6 @@ function chainNameOf(chain: any): string {
   return String(chain?.chainName ?? chain?.chain ?? chain?.network ?? chain?.name ?? '').trim().toUpperCase();
 }
 
-const emptyChain = (name: string): ChainInfo => ({
-  name,
-  deposit: true,
-  withdraw: true,
-  depositDelayed: false,
-  withdrawDelayed: false,
-  fee: null,
-  feePercent: null,
-  minWithdraw: null,
-  maxWithdraw: null,
-});
-
 function coinsDeposit(chains: ChainInfo[], fallback = true): boolean {
   return chains.length ? chains.some((chain) => chain.deposit) : fallback;
 }
@@ -101,44 +95,48 @@ function coinsWithdraw(chains: ChainInfo[], fallback = true): boolean {
 
 // --- gate ----------------------------------------------------------------
 
-interface GateFee {
-  fee: number | null;
-  percent: number | null;
-  min: number | null;
-  max: number | null;
-}
-
 /**
- * Normalise gate's public `wallet/currency_chains` list plus the session
- * `json_svr` fee payload (`datas.chains[].withdraw_txfee`, `datas.rate_usdt`).
+ * Normalise gate's public deposit/withdraw fee table — the data behind
+ * gate.com/fee — optionally merged with the public `wallet/currency_chains`
+ * list (used only for chains the fee table omits, and as a status-only fallback
+ * when the fee table is unavailable).
+ *
+ * The payload is `{ data: { list: [{ coin, chains: [{ chain, withdraw_txfee,
+ * withdraw_fee_percent, is_deposit_disabled, is_withdraw_disabled,
+ * withdraw_amount_mini }] }] } }`. `keyword` is a search, so the coin is
+ * matched exactly instead of by position.
  */
-export function gateInfoFrom(chainsRaw: unknown, feeBody: any, coin: string): CoinInfo {
-  const fees = new Map<string, GateFee>();
-  let priceUsdt: number | null = null;
-  let needsLogin = false;
+export function gateInfoFrom(feeBody: any, coin: string, chainsRaw?: unknown): CoinInfo {
+  const chains: ChainInfo[] = [];
+  const seen = new Set<string>();
 
-  const message = String(feeBody?.resMsg?.message ?? feeBody?.message ?? '');
-  if (feeBody && (Number(feeBody?.resMsg?.code) === 1000 || /log ?in|login first/i.test(message))) {
-    needsLogin = true;
-  } else if (feeBody) {
-    priceUsdt = num(feeBody?.datas?.rate_usdt ?? feeBody?.datas?.rateUsdt);
-    for (const chain of listOf(feeBody?.datas?.chains)) {
-      const name = chainNameOf(chain);
-      if (!name) continue;
-      fees.set(name, {
-        fee: num(chain?.withdraw_txfee ?? chain?.withdraw_fee ?? chain?.withdrawFix),
-        percent: num(chain?.withdraw_percent ?? chain?.withdrawPercent),
-        min: num(chain?.withdraw_min ?? chain?.withdrawMin),
-        max: num(chain?.withdraw_max ?? chain?.withdrawMax),
-      });
-    }
+  const symbol = coin.toUpperCase();
+  const entry = listOf(feeBody?.data?.list ?? feeBody?.list).find(
+    (row) => String(row?.coin ?? '').toUpperCase() === symbol,
+  );
+
+  for (const raw of listOf(entry?.chains)) {
+    const name = chainNameOf(raw);
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    chains.push({
+      name,
+      deposit: !asBool(raw?.is_deposit_disabled, false),
+      withdraw: !asBool(raw?.is_withdraw_disabled, false),
+      depositDelayed: false,
+      withdrawDelayed: false,
+      fee: num(raw?.withdraw_txfee ?? raw?.withdraw_fee),
+      feePercent: num(raw?.withdraw_fee_percent ?? raw?.withdraw_percent),
+      minWithdraw: num(raw?.withdraw_amount_mini ?? raw?.withdraw_min),
+      maxWithdraw: num(raw?.withdraw_amount_maxi ?? raw?.withdraw_max),
+    });
   }
 
-  const chains: ChainInfo[] = [];
+  // Chains that only the public chain list knows about still show their status.
   for (const raw of listOf(chainsRaw)) {
     const name = chainNameOf(raw);
-    if (!name) continue;
-    const fee = fees.get(name);
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
     const disabled = asBool(raw?.is_disabled, false);
     chains.push({
       name,
@@ -146,22 +144,10 @@ export function gateInfoFrom(chainsRaw: unknown, feeBody: any, coin: string): Co
       withdraw: !disabled && !asBool(raw?.is_withdraw_disabled, false),
       depositDelayed: asBool(raw?.deposit_delayed, false),
       withdrawDelayed: asBool(raw?.withdraw_delayed, false),
-      fee: fee?.fee ?? null,
-      feePercent: fee?.percent ?? null,
-      minWithdraw: num(raw?.withdraw_amount_min ?? raw?.withdraw_min) ?? fee?.min ?? null,
-      maxWithdraw: num(raw?.withdraw_amount_max ?? raw?.withdraw_max) ?? fee?.max ?? null,
-    });
-  }
-
-  // A chain can appear in the fee payload but not in the public list.
-  for (const [name, fee] of fees) {
-    if (chains.some((chain) => chain.name === name)) continue;
-    chains.push({
-      ...emptyChain(name),
-      fee: fee.fee,
-      feePercent: fee.percent,
-      minWithdraw: fee.min,
-      maxWithdraw: fee.max,
+      fee: null,
+      feePercent: null,
+      minWithdraw: num(raw?.withdraw_amount_min ?? raw?.withdraw_min),
+      maxWithdraw: num(raw?.withdraw_amount_max ?? raw?.withdraw_max),
     });
   }
 
@@ -170,10 +156,10 @@ export function gateInfoFrom(chainsRaw: unknown, feeBody: any, coin: string): Co
     deposit: coinsDeposit(chains),
     withdraw: coinsWithdraw(chains),
     chains,
-    priceUsdt,
-    source: needsLogin ? 'gate:wallet/currency_chains (login for fees)' : 'gate:wallet/currency_chains + json_svr',
+    priceUsdt: null,
+    source: 'gate:getCoinsDepositWithdrawFee',
     updatedAt: Date.now(),
-    needsLogin,
+    needsLogin: false,
   };
 }
 
@@ -408,6 +394,10 @@ export function bybitInfoFrom(body: any, coin: string): CoinInfo {
 const gateChainsUrl = (coin: string): string =>
   `https://api.gateio.ws/api/v4/wallet/currency_chains?currency=${encodeURIComponent(coin)}`;
 
+/** Public fee table behind gate.com/fee; never needs a session. */
+const gateFeeUrl = (coin: string): string =>
+  `/api/web/v1/withdraw/depositwithdraw/getCoinsDepositWithdrawFee?keyword=${encodeURIComponent(coin)}&page_size=50`;
+
 const gateTickerUrl = (coin: string): string =>
   `https://api.gateio.ws/api/v4/spot/tickers?currency_pair=${encodeURIComponent(coin)}_USDT`;
 
@@ -434,18 +424,12 @@ const bybitCoinUrl = (coin: string): string =>
 const bybitTickerUrl = (coin: string): string =>
   `https://api.bybit.com/v5/market/tickers?category=spot&symbol=${encodeURIComponent(coin)}USDT`;
 
-/** Same-origin POST with the page session (gate's json_svr). */
+/** Same-origin GET for gate's public deposit/withdraw fee table. */
 async function gateFeeBody(coin: string): Promise<any> {
   if (typeof fetch !== 'function') throw new Error('fetch unavailable');
-  const csrf = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/)?.[1];
-  const headers: Record<string, string> = { 'content-type': 'application/x-www-form-urlencoded' };
-  if (csrf) headers['Csrftoken'] = decodeURIComponent(csrf);
-
-  const response = await fetch('/json_svr/query?u=116', {
-    method: 'POST',
+  const response = await fetch(gateFeeUrl(coin), {
     credentials: 'same-origin',
-    headers,
-    body: new URLSearchParams({ type: 'getWithdrawChainsInfo', curr_type: coin }).toString(),
+    headers: { accept: 'application/json' },
   });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response.json();
@@ -567,23 +551,35 @@ export async function getCoinInfo(site: SiteId, coin: string, force = false): Pr
   }
 
   if (site === 'gate') {
-    let chainsRaw: unknown = [];
     let feeBody: any = null;
+    let chainsRaw: unknown = [];
+    let answered = false;
 
-    try {
-      chainsRaw = await requestJson(gateChainsUrl(coin));
-    } catch (error) {
-      log('gate currency_chains failed', error);
-    }
     try {
       feeBody = await gateFeeBody(coin);
+      answered = true;
     } catch (error) {
-      log('gate withdraw fee request failed', error);
+      log('gate deposit/withdraw fee table failed', error);
     }
 
-    if (!listOf(chainsRaw).length && !feeBody) return unavailable(coin, 'Gate API unreachable');
+    const info = gateInfoFrom(feeBody, coin);
+    if (!info.chains.length) {
+      // The fee table did not list the coin: keep the public chain list so the
+      // panel can still show deposit/withdraw status (without fees).
+      try {
+        chainsRaw = await requestJson(gateChainsUrl(coin));
+        answered = true;
+        Object.assign(info, gateInfoFrom(feeBody, coin, chainsRaw));
+      } catch (error) {
+        log('gate currency_chains failed', error);
+      }
+    }
 
-    const info = gateInfoFrom(chainsRaw, feeBody, coin);
+    if (!info.chains.length) {
+      if (!answered) return unavailable(coin, 'Gate API unreachable');
+      info.error = 'Coin is not listed on Gate';
+    }
+
     if (info.priceUsdt == null) info.priceUsdt = await gatePriceUsdt(coin);
     setStored(cacheKey(site, coin), info);
     return info;

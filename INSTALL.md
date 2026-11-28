@@ -122,10 +122,11 @@ TradeCat.setRate(18085)          // from the DevTools console
 ## 5. The rate updater
 
 The panel reads network status and withdrawal fees from the exchange:
-gate uses `wallet/currency_chains` + `/json_svr/query?u=116`, MEXC uses
+gate uses `/api/web/v1/withdraw/depositwithdraw/getCoinsDepositWithdrawFee`
+(public, with `wallet/currency_chains` as a status-only fallback), MEXC uses
 `/api/platform/asset/api/asset/spot/currency/v3`, Binance uses
 `getNetworkCoinAll`, KuCoin uses `api/v3/currencies/COIN`, Bybit uses the
-session-backed `asset-common/coin-config`. **Log in on gate/Bybit** to see fees;
+session-backed `asset-common/coin-config`. **Log in on Bybit** to see fees;
 without a session the panel still shows the networks and their status. Indodax's
 fee needs a login on `/finance/<COIN>` (the panel tells you when it is missing).
 

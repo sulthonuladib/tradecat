@@ -1,79 +1,138 @@
 import { describe, expect, test } from 'bun:test';
 import { binanceInfoFrom, bybitInfoFrom, gateInfoFrom, kucoinInfoFrom, mexcInfoFrom } from '../src/lib/coininfo';
 
-const gateChains = [
-  {
-    chain: 'BTC',
-    name_en: 'Bitcoin',
-    is_disabled: 0,
-    is_deposit_disabled: 0,
-    is_withdraw_disabled: 0,
-    withdraw_amount_min: '0.0005',
-  },
-  {
-    chain: 'BSC',
-    name_en: 'BNB Smart Chain(BEP20)',
-    is_disabled: 0,
-    is_deposit_disabled: 0,
-    is_withdraw_disabled: 1,
-    withdraw_amount_min: '0.0005',
-  },
-  {
-    chain: 'OLD',
-    name_en: 'Retired chain',
-    is_disabled: 1,
-    is_deposit_disabled: 0,
-    is_withdraw_disabled: 0,
-    withdraw_amount_min: '1',
-  },
-];
-
 describe('gateInfoFrom', () => {
+  const gateChains = [
+    {
+      chain: 'BTC',
+      name_en: 'Bitcoin',
+      is_disabled: 0,
+      is_deposit_disabled: 0,
+      is_withdraw_disabled: 0,
+      withdraw_amount_min: '0.0005',
+    },
+    {
+      chain: 'BSC',
+      name_en: 'BNB Smart Chain(BEP20)',
+      is_disabled: 0,
+      is_deposit_disabled: 0,
+      is_withdraw_disabled: 1,
+      withdraw_amount_min: '0.0005',
+    },
+    {
+      chain: 'OLD',
+      name_en: 'Retired chain',
+      is_disabled: 1,
+      is_deposit_disabled: 0,
+      is_withdraw_disabled: 0,
+      withdraw_amount_min: '1',
+    },
+  ];
+
   const feeBody = {
-    datas: {
-      rate_usdt: '77000',
-      chains: [
-        { chain: 'BTC', withdraw_txfee: '0.0005' },
-        { chain: 'TRX', withdraw_txfee: '1' },
+    code: 0,
+    message: 'success',
+    data: {
+      page: 1,
+      page_size: 50,
+      total_count: 5741,
+      list: [
+        {
+          coin: 'BTC',
+          name_en: 'Bitcoin',
+          chains: [
+            {
+              chain: 'BTC',
+              name_en: 'Bitcoin',
+              withdraw_txfee: '0.00003000',
+              withdraw_fee_percent: '',
+              is_deposit_disabled: 0,
+              is_withdraw_disabled: 0,
+              withdraw_amount_mini: '0.0005',
+              deposit_txfee: 0,
+              status: 'available',
+            },
+            {
+              chain: 'BSC',
+              name_en: 'BNB Smart Chain(BEP20)',
+              withdraw_txfee: '0.00000800',
+              withdraw_fee_percent: '',
+              is_deposit_disabled: 0,
+              is_withdraw_disabled: 1,
+              withdraw_amount_mini: '0.0005',
+              deposit_txfee: 0,
+              status: 'available',
+            },
+            {
+              chain: 'TRX',
+              name_en: 'Tron(TRC20)',
+              withdraw_txfee: '1',
+              withdraw_fee_percent: '1.5',
+              is_deposit_disabled: 0,
+              is_withdraw_disabled: 0,
+              withdraw_amount_mini: '1',
+              deposit_txfee: 0,
+              status: 'available',
+            },
+          ],
+        },
+        { coin: 'WBTC', name_en: 'Wrapped Bitcoin', chains: [{ chain: 'ETH', withdraw_txfee: '9' }] },
       ],
     },
   };
 
-  test('merges public chain status with session fees', () => {
-    const info = gateInfoFrom(gateChains, feeBody, 'BTC');
+  test('reads chains, flags, fees and percentages from the public fee table', () => {
+    const info = gateInfoFrom(feeBody, 'BTC');
     expect(info.needsLogin).toBe(false);
-    expect(info.priceUsdt).toBe(77000);
-    expect(info.chains.map((chain) => chain.name)).toEqual(['BTC', 'BSC', 'OLD', 'TRX']);
+    expect(info.priceUsdt).toBeNull();
+    expect(info.chains.map((chain) => chain.name)).toEqual(['BTC', 'BSC', 'TRX']);
 
     const btc = info.chains.find((chain) => chain.name === 'BTC');
-    expect(btc).toMatchObject({ deposit: true, withdraw: true, fee: 0.0005, minWithdraw: 0.0005 });
+    expect(btc).toMatchObject({ deposit: true, withdraw: true, fee: 0.00003, feePercent: null, minWithdraw: 0.0005 });
 
     const bsc = info.chains.find((chain) => chain.name === 'BSC');
-    expect(bsc).toMatchObject({ deposit: true, withdraw: false, fee: null });
+    expect(bsc).toMatchObject({ deposit: true, withdraw: false, fee: 0.000008 });
 
-    // A retired chain is closed for both directions.
-    const old = info.chains.find((chain) => chain.name === 'OLD');
-    expect(old).toMatchObject({ deposit: false, withdraw: false });
+    // A percentage fee is kept next to the fixed one.
+    expect(info.chains.find((chain) => chain.name === 'TRX')).toMatchObject({ fee: 1, feePercent: 1.5 });
 
-    // Fee-only chains are still listed.
-    expect(info.chains.find((chain) => chain.name === 'TRX')?.fee).toBe(1);
+    // `keyword` is a search: only the exact coin is used, not WBTC.
+    expect(info.chains.some((chain) => chain.name === 'ETH')).toBe(false);
   });
 
-  test('handles a fee payload that requires a login', () => {
-    const info = gateInfoFrom(gateChains, { resMsg: { code: 1000, message: 'Please login first' }, datas: [] }, 'BTC');
-    expect(info.needsLogin).toBe(true);
-    expect(info.priceUsdt).toBeNull();
+  test('merges the public chain list for chains the fee table omits', () => {
+    const info = gateInfoFrom(feeBody, 'BTC', gateChains);
+    expect(info.chains.map((chain) => chain.name)).toEqual(['BTC', 'BSC', 'TRX', 'OLD']);
+
+    // The fee table wins for the chains it knows.
+    expect(info.chains.find((chain) => chain.name === 'BSC')?.withdraw).toBe(false);
+    expect(info.chains.find((chain) => chain.name === 'BTC')?.fee).toBe(0.00003);
+
+    // A retired chain from the public list is closed for both directions.
+    expect(info.chains.find((chain) => chain.name === 'OLD')).toMatchObject({ deposit: false, withdraw: false, fee: null });
+  });
+
+  test('falls back to status only when the fee table is unavailable', () => {
+    const info = gateInfoFrom(null, 'BTC', gateChains);
+    expect(info.needsLogin).toBe(false);
     expect(info.chains).toHaveLength(3);
     expect(info.chains.every((chain) => chain.fee === null)).toBe(true);
+    expect(info.chains[0]?.minWithdraw).toBe(0.0005);
     expect(info.deposit).toBe(true);
     expect(info.withdraw).toBe(true);
   });
 
-  test('keeps working when the fee request failed entirely', () => {
-    const info = gateInfoFrom(gateChains, null, 'BTC');
-    expect(info.needsLogin).toBe(false);
+  test('ignores the retired json_svr plain-text stub', () => {
+    // The old gateway answers 200 + application/json with `getWithdrawChainsInfo, , `.
+    const info = gateInfoFrom('getWithdrawChainsInfo, , ', 'BTC', gateChains);
     expect(info.chains).toHaveLength(3);
-    expect(info.chains[0]?.minWithdraw).toBe(0.0005);
+    expect(info.chains.every((chain) => chain.fee === null)).toBe(true);
+  });
+
+  test('reports nothing for a coin the fee table does not list', () => {
+    const info = gateInfoFrom(feeBody, 'NOPE');
+    expect(info.chains).toHaveLength(0);
+    expect(info.source).toBe('gate:getCoinsDepositWithdrawFee');
   });
 });
 

@@ -97,13 +97,13 @@ Console helpers: `TradeCat.describe()`, `TradeCat.rescan()`, `TradeCat.rate()`,
 
 ## Where the deposit / withdraw data comes from
 
-gate hides fees behind a **logged-in, same-origin** endpoint; the other
-exchanges expose more or less of the same data publicly:
+gate publishes its per-chain fee table publicly (it is what `gate.com/fee`
+renders); the other exchanges expose more or less of the same data:
 
 | Exchange | Endpoint | Gives |
 | --- | --- | --- |
-| gate | `GET /wallet/currency_chains?currency=COIN` (public) | chain list, deposit/withdraw flags, min withdraw |
-| gate | `POST /json_svr/query?u=116` (`type=getWithdrawChainsInfo`, `Csrftoken`) | per-chain `withdraw_txfee`, `rate_usdt` |
+| gate | `GET /api/web/v1/withdraw/depositwithdraw/getCoinsDepositWithdrawFee?keyword=COIN&page_size=50` (public) | `data.list[].chains[]` (`chain`, `withdraw_txfee`, `withdraw_fee_percent`, `is_deposit_disabled`, `is_withdraw_disabled`, `withdraw_amount_mini`) |
+| gate | `GET /wallet/currency_chains?currency=COIN` (public, fallback) | chain list, deposit/withdraw flags, min withdraw, when the fee table is unavailable |
 | MEXC | `GET /api/platform/asset/api/asset/spot/currency/v3?currency=COIN` | `data.chains[]` (`chainName`, `enableDeposit`, `enableWithdraw`, `withdrawFee`, `withdrawMin`), `data.currencyPrice` |
 | Binance | `GET /bapi/capital/v1/public/capital/getNetworkCoinAll` (public) | `data[].networkList[]` (`network`, `depositEnable`, `withdrawEnable`, `withdrawFee`, `withdrawMin`, `withdrawMax`) |
 | KuCoin | `GET /api/v3/currencies/COIN` (public) | `data.chains[]` (`chainName`, `isDepositEnabled`, `isWithdrawEnabled`, `withdrawMinFee`, `withdrawMinSize`) |
@@ -115,6 +115,13 @@ backed, so a logged-out tab shows `Log in to load network fees` while the
 orderbook panel keeps working. Prices for the fee conversion come from the
 public tickers (`api.binance.com`, `api.kucoin.com`, `api.bybit.com`).
 
+gate's fee table used to sit behind the session gateway
+`POST /json_svr/query?u=116` (`type=getWithdrawChainsInfo`). That handler is
+retired: it answers `200` with `Content-Type: application/json` but a plain-text
+body (`getWithdrawChainsInfo, , `), which made `response.json()` throw and the
+fees vanish silently. The script now reads the public fee table and only falls
+back to `wallet/currency_chains` for status when that table is unavailable.
+
 Indodax is handled outside this table: its `/finance/<COIN>` page (login only)
 provides `#withdraw_fee_value` and `#withdraw_network`, exactly like the
 reference script; the price and lowest ask come from
@@ -122,9 +129,10 @@ reference script; the price and lowest ask come from
 
 The fee is shown as `fee 0,0005 BTC ≈ Rp. 712.250`
 (`fee × priceUsdt × USDT/IDR rate`). The panel footer shows the rate itself as
-gold `1 USDT = Rp. 18.500`. If the fee endpoint needs a login, the panel
-still lists networks and status and says so; the chips go neutral instead of
-claiming green. Results are cached for 10 minutes under `coininfo.v2.*`.
+gold `1 USDT = Rp. 18.500`. If the fee endpoint needs a login (Bybit, Indodax),
+the panel still lists networks and status and says so; the chips go neutral
+instead of claiming green. Results are cached for 10 minutes under
+`coininfo.v3.*`.
 
 ## The rate contract (promise based)
 

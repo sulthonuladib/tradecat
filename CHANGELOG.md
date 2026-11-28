@@ -3,6 +3,31 @@
 Versions are the `@version` in the userscript metadata blocks. ScriptCat only
 offers an update when this number changes, so every released change bumps it.
 
+## 0.4.7
+
+- **Gate withdrawal fees are back.** gate retired the session gateway
+  `POST /json_svr/query?u=116` (`type=getWithdrawChainsInfo`): it still answers
+  `200` with `Content-Type: application/json`, but the body is the plain text
+  `getWithdrawChainsInfo, , `. `response.json()` therefore threw, the throw was
+  swallowed, and every chain ended up with `fee: null` — so the panel listed
+  `BTC` / `BSC` with `D✓ W✓` but no fee row and no login hint. Fees now come
+  from the **public** fee table behind `gate.com/fee`,
+  `GET /api/web/v1/withdraw/depositwithdraw/getCoinsDepositWithdrawFee?keyword=COIN&page_size=50`,
+  which needs no login and carries the flags, fees, percentages and minimums per
+  chain.
+- Gate no longer requests `wallet/currency_chains` on every panel load; it is
+  only the status-only fallback when the fee table is unavailable or does not
+  list the coin. `needsLogin` is never set for gate again (the "Log in to load
+  network fees" hint is now Bybit/Indodax only).
+- `keyword` is a search, so the coin is matched exactly (`BTC`, not `WBTC`), and
+  `""` fee fields map to `null` instead of `0`.
+- Cache prefix bumped to `coininfo.v3` so stored `fee: null` entries are dropped
+  on update.
+- Verified live: `BTC/USDT` now renders `fee 0,00003 BTC ≈ Rp. 32.328` and
+  `fee 0,000008 BTC ≈ Rp. 8.621` while logged out.
+- Tests: 68 unit + 100 DOM (new: fee-table payload, percentage fee, v4 merge,
+  and the retired plain-text stub).
+
 ## 0.4.6
 
 - **Indodax withdrawal fees no longer inflate 1,000×.** Finance-page amounts

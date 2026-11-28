@@ -6,7 +6,10 @@
 <script>
   (function () {
     var params = new URLSearchParams(location.search);
-    var login = params.get('mode') === 'login';
+    // `mode=legacy` answers the way the retired json_svr gateway does today:
+    // 200 + application/json with a plain-text body, so the fee parse fails and
+    // the panel has to fall back to the public chain list.
+    var legacy = params.get('mode') === 'legacy';
     window.__GM__ = {
       'idr.rate': 18500,
       'idr.updatedAt': Date.now(),
@@ -37,10 +40,30 @@
     };
     var realFetch = window.fetch;
     window.fetch = function (url, init) {
-      if (String(url).indexOf('/json_svr/query') >= 0) {
-        var body = login
-          ? { resMsg: { code: 1000, message: 'Please login first' }, datas: [] }
-          : { datas: { rate_usdt: '77000', chains: [{ chain: 'BTC', withdraw_txfee: '0.0005' }, { chain: 'BSC', withdraw_txfee: '0.0002' }] } };
+      if (String(url).indexOf('/api/web/v1/withdraw/depositwithdraw/getCoinsDepositWithdrawFee') >= 0) {
+        if (legacy) {
+          return Promise.resolve(new Response('getWithdrawChainsInfo, , ', { status: 200, headers: { 'content-type': 'application/json' } }));
+        }
+        var body = {
+          code: 0,
+          message: 'success',
+          data: {
+            page: 1,
+            page_size: 50,
+            total_count: 5741,
+            list: [
+              {
+                coin: 'BTC',
+                name_en: 'Bitcoin',
+                chains: [
+                  { chain: 'BTC', name_en: 'Bitcoin', withdraw_txfee: '0.0005', withdraw_fee_percent: '', is_deposit_disabled: 0, is_withdraw_disabled: 0, withdraw_amount_mini: '0.0005', deposit_txfee: 0, status: 'available' },
+                  { chain: 'BSC', name_en: 'BNB Smart Chain(BEP20)', withdraw_txfee: '0.0002', withdraw_fee_percent: '', is_deposit_disabled: 0, is_withdraw_disabled: 1, withdraw_amount_mini: '0.0005', deposit_txfee: 0, status: 'available' }
+                ]
+              },
+              { coin: 'WBTC', name_en: 'Wrapped Bitcoin', chains: [{ chain: 'ETH', withdraw_txfee: '9' }] }
+            ]
+          }
+        };
         return Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } }));
       }
       return realFetch(url, init);

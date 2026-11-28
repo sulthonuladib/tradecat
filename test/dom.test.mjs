@@ -197,7 +197,7 @@ async function main() {
     expectCount(html, 'tc-idr-price', 3, 'one badge per row');
   }
 
-  console.log('gate chain fees (public chains + logged-in json_svr fees)');
+  console.log('gate chain fees (public deposit/withdraw fee table)');
   {
     const html = await dumpDom(`/trade/BTC_USDT?fixture=coininfo-gate&site=gate`);
     expectContains(html, 'Rp. 712.250', 'BTC fee 0,0005 * 77000 USDT * 18500, with Rp.');
@@ -205,13 +205,18 @@ async function main() {
     expectContains(html, 'D✓', 'deposit flag rendered');
     expectContains(html, 'W✗', 'disabled BSC withdrawal rendered');
     expectContains(html, 'min 0,0005 BTC', 'min withdraw in the tooltip');
-    expectNotContains(html, 'Log in to load network fees', 'no login hint when the session works');
+    expectNotContains(html, 'Log in to load network fees', 'no login hint: the fee table is public');
     expectContains(html, '1 USDT = Rp. 18.500', 'footer rate is shown in rupiah');
     expectMatch(html, /rgb\(234,\s*208,\s*90\)/, 'footer rate is the gold colour');
 
-    const login = await dumpDom(`/trade/BTC_USDT?fixture=coininfo-gate&site=gate&mode=login`);
-    expectContains(login, 'Log in to load network fees', 'gate shows the login hint');
-    expectContains(login, 'D✓', 'chain status still rendered without fees');
+    // The retired json_svr gateway answers 200 + application/json with a
+    // plain-text body. The panel must degrade to status only: no fee rows, and
+    // no false "log in" hint (that is the bug this fixture guards).
+    const legacy = await dumpDom(`/trade/BTC_USDT?fixture=coininfo-gate&site=gate&mode=legacy`);
+    expectNotContains(legacy, 'Rp. 712.250', 'no fee row when the fee table is broken');
+    expectContains(legacy, 'W✗', 'chain status still rendered without fees');
+    expectContains(legacy, 'min 0,0005 BTC', 'min withdraw falls back to the public chain list');
+    expectNotContains(legacy, 'Log in to load network fees', 'no false login hint');
   }
 
   console.log('mexc chain fees (same-origin currency/v3)');
