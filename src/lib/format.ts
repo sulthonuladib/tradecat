@@ -138,6 +138,8 @@ export interface IdrFormatOptions {
   prefix?: string;
   /** full (default) | compact | auto */
   mode?: IdrMode;
+  /** Decimal places for compact units (default 2). */
+  compactDecimals?: number;
   /** Compact values longer than this switch to compact units when mode=auto. */
   maxFullLength?: number;
   /** Force this many fraction digits on full IDR amounts (e.g. 2 -> 1.407.000,00). */
@@ -165,12 +167,13 @@ const COMPACT_UNITS: Array<[number, string]> = [
   [1e3, ' rb'],
 ];
 
-export function formatCompactIdr(value: number): string {
+export function formatCompactIdr(value: number, digits = 2): string {
   const abs = Math.abs(value);
+  const maximumFractionDigits = Math.max(0, Math.min(8, digits));
   for (const [divisor, suffix] of COMPACT_UNITS) {
-    if (abs >= divisor) return idNum(value / divisor, { maximumFractionDigits: 2 }) + suffix;
+    if (abs >= divisor) return idNum(value / divisor, { maximumFractionDigits }) + suffix;
   }
-  return idNum(value, { maximumFractionDigits: 2 });
+  return idNum(value, { maximumFractionDigits });
 }
 
 /**
@@ -217,7 +220,7 @@ export function formatIdr(value: number, options: IdrFormatOptions = {}): string
       minimumFractionDigits: fraction,
       maximumFractionDigits: fraction,
     });
-  if (mode === 'compact') return prefix + formatCompactIdr(value);
+  if (mode === 'compact') return prefix + formatCompactIdr(value, options.compactDecimals ?? 2);
   if (mode === 'auto') {
     const limit = options.maxFullLength ?? 13;
     return full.length <= limit ? full : prefix + formatCompactIdr(value);

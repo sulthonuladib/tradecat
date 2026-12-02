@@ -1,8 +1,8 @@
 /** Site detection + URL helpers. */
 
-export type SiteId = 'gate' | 'mexc' | 'binance' | 'kucoin' | 'bybit' | 'indodax' | 'generic';
+export type SiteId = 'gate' | 'mexc' | 'binance' | 'kucoin' | 'bybit' | 'okx' | 'bitget' | 'indodax' | 'generic';
 
-const FORCED: ReadonlyArray<SiteId> = ['gate', 'mexc', 'binance', 'kucoin', 'bybit', 'indodax'];
+const FORCED: ReadonlyArray<SiteId> = ['gate', 'mexc', 'binance', 'kucoin', 'bybit', 'okx', 'bitget', 'indodax'];
 
 export function detectSite(host: string = location.hostname): SiteId {
   const forced = (globalThis as any).__TRADECAT_SITE__ as SiteId | undefined;
@@ -12,6 +12,8 @@ export function detectSite(host: string = location.hostname): SiteId {
   if (/(^|\.)binance\.com$/.test(host)) return 'binance';
   if (/(^|\.)kucoin\.com$/.test(host)) return 'kucoin';
   if (/(^|\.)bybit\.com$/.test(host)) return 'bybit';
+  if (/(^|\.)okx\.com$/.test(host)) return 'okx';
+  if (/(^|\.)bitget\.com$/.test(host)) return 'bitget';
   if (/(^|\.)indodax\.com$/.test(host)) return 'indodax';
   return 'generic';
 }
@@ -27,12 +29,12 @@ export function isSimpleSite(site: SiteId): boolean {
 }
 
 /**
- * Exchanges whose orderbook is drawn on a `<canvas>` (Bybit spot), so the DOM
- * overlay engine has nothing to attach to. Those get a small orderbook panel
- * fed by the public API instead.
+ * Exchanges whose orderbook is drawn on a `<canvas>` (Bybit spot, OKX spot), so
+ * the DOM overlay engine has nothing to attach to. Those get a converted
+ * orderbook panel fed by the exchange's own depth feed instead.
  */
 export function usesApiBook(site: SiteId): boolean {
-  return site === 'bybit';
+  return site === 'bybit' || site === 'okx';
 }
 
 export interface Pair {
@@ -44,6 +46,12 @@ const QUOTES = ['USDT', 'IDR', 'BTC', 'USDC', 'BUSD', 'ETH'];
 
 /** BTC_USDT / BTC-USDT / /trade/spot/BTC/USDT / BTCIDR from the trade URL. */
 export function currentPair(path: string = location.pathname): Pair | null {
+  // OKX uses /trade-spot/BTC-USDT (and /trade-margin, /trade-swap).
+  const okx = path.match(/\/trade-(?:spot|margin)\/([A-Za-z0-9]{1,20})[_-]([A-Za-z0-9]{1,12})/i);
+  if (okx?.[1] && okx[2]) {
+    return { base: okx[1].toUpperCase(), quote: okx[2].toUpperCase() };
+  }
+
   // Bybit puts the pair in two path segments: /en/trade/spot/BTC/USDT
   const bybit = path.match(/\/trade\/(?:spot|linear|inverse)\/([A-Za-z0-9]{1,16})\/([A-Za-z0-9]{1,12})/);
   if (bybit?.[1] && bybit[2]) {
@@ -55,8 +63,8 @@ export function currentPair(path: string = location.pathname): Pair | null {
     return { base: match[1].toUpperCase(), quote: match[2].toUpperCase() };
   }
 
-  // Indodax concatenates the pair: /market/BTCIDR, /trade/SOLIDR/index.html
-  const compact = path.match(/\/(?:trade|market)\/([A-Za-z0-9]{2,20})(?:\/index\.html)?\/?$/);
+  // Indodax concatenates the pair (/market/BTCIDR); Bitget uses /spot/BTCUSDT.
+  const compact = path.match(/\/(?:trade|market|spot)\/([A-Za-z0-9]{2,20})(?:\/index\.html)?\/?$/);
   const symbol = compact?.[1]?.toUpperCase();
   if (symbol && /^[A-Z0-9]+$/.test(symbol)) {
     for (const quote of QUOTES) {
@@ -81,6 +89,8 @@ export function depositUrl(site: SiteId, coin: string): string {
   // KuCoin's deposit page is /assets/coin; /assets/deposit renders Not Found.
   if (site === 'kucoin') return `${base}/assets/coin`;
   if (site === 'bybit') return `${base}/en/assets/deposit`;
+  if (site === 'okx') return `${base}/balance/recharge`;
+  if (site === 'bitget') return `${base}/asset/deposit`;
   return '';
 }
 
@@ -91,5 +101,7 @@ export function withdrawUrl(site: SiteId, coin: string): string {
   if (site === 'binance') return `${base}/my/wallet/withdraw`;
   if (site === 'kucoin') return `${base}/assets/withdraw`;
   if (site === 'bybit') return `${base}/en/assets/withdraw`;
+  if (site === 'okx') return `${base}/balance/withdraw`;
+  if (site === 'bitget') return `${base}/asset/withdraw`;
   return '';
 }

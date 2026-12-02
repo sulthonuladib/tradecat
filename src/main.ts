@@ -6,6 +6,7 @@ import { getStored, log } from './lib/store';
 import { initRate, getUsdtIdrRate, onRateChange, rateValue, saveRate, syncRateFromStorage } from './lib/rate';
 import { startOrderbook, describeOrderbook, type OrderbookConfig } from './lib/orderbook';
 import { installBybitDepthHook, mountBybitBook } from './lib/bybit';
+import { mountOkxBook } from './lib/okx';
 import { mountSimpleHud } from './lib/simple';
 import { mountPanel, type PanelConfig } from './lib/panel';
 import type { IdrMode } from './lib/format';
@@ -116,12 +117,12 @@ async function boot(): Promise<void> {
   initRate();
 
   // Indodax is rupiah already: only the fee and the 1% margin are useful there.
-  // Bybit draws its book on a canvas, so the engine gets nothing to anchor to
-  // and a worker-fed converted panel takes over instead.
+  // Bybit and OKX draw their books on a canvas, so the engine gets nothing to
+  // anchor to and a feed-backed converted panel takes over instead.
   const simple = isSimpleSite(site)
     ? mountSimpleHud({ getConfig: () => ({ position: panelConfig().position }) })
     : null;
-  const apiBook = usesApiBook(site) ? mountBybitBook() : null;
+  const apiBook = usesApiBook(site) ? (site === 'okx' ? mountOkxBook() : mountBybitBook()) : null;
   const orderbook = simple || apiBook
     ? null
     : startOrderbook({ site, getRate: rateValue, getConfig: orderbookConfig });

@@ -5,8 +5,8 @@
 // @supportURL   https://github.com/sulthonuladib/tradecat/issues
 // @updateURL    https://raw.githubusercontent.com/sulthonuladib/tradecat/main/dist/tradecat-idr.user.js
 // @downloadURL  https://raw.githubusercontent.com/sulthonuladib/tradecat/main/dist/tradecat-idr.user.js
-// @version      0.4.7
-// @description  IDR price beside every orderbook price, Total (USDT) replaced by IDR volume, plus deposit/withdraw status with chain details and quick Deposit/Withdraw buttons. Works on gate.com, mexc.fm, binance.com, kucoin.com and bybit.com; Indodax gets a compact fee + 1% margin readout.
+// @version      0.4.19
+// @description  IDR price beside every orderbook price, Total (USDT) replaced by IDR volume, plus deposit/withdraw status with chain details and quick Deposit/Withdraw buttons. Works on gate.com, mexc.fm, binance.com, kucoin.com, bybit.com, okx.com and bitget.com; Indodax gets a compact fee + 1% margin readout.
 // @author       sulthonuladib
 // @license      MIT
 // @match        https://www.gate.com/trade/*
@@ -23,6 +23,10 @@
 // @match        https://www.kucoin.com/*/trade/*
 // @match        https://www.bybit.com/trade/spot/*
 // @match        https://www.bybit.com/*/trade/spot/*
+// @match        https://www.okx.com/trade-spot/*
+// @match        https://www.okx.com/trade-margin/*
+// @match        https://www.bitget.com/spot/*
+// @match        https://www.bitget.com/*/spot/*
 // @match        https://indodax.com/market/*
 // @match        https://indodax.com/trade/*
 // @match        https://www.indodax.com/market/*
@@ -44,6 +48,8 @@
 // @connect      api.kucoin.com
 // @connect      api.bybit.com
 // @connect      api2.bybit.com
+// @connect      www.okx.com
+// @connect      api.bitget.com
 // @connect      indodax.com
 // @connect      api.coingecko.com
 // ==/UserScript==

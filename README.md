@@ -12,6 +12,8 @@ the shared USDT → IDR rate fresh.
 [Binance](https://www.binance.com/en/trade/BTC_USDT) ·
 [KuCoin](https://www.kucoin.com/trade/BTC-USDT) ·
 [Bybit](https://www.bybit.com/en/trade/spot/BTC/USDT) ·
+[OKX](https://www.okx.com/trade-spot/btc-usdt) ·
+[Bitget](https://www.bitget.com/spot/BTCUSDT) ·
 [Indodax](https://indodax.com/market/BTCIDR)
 
 **Install:** [INSTALL.md](INSTALL.md) · two scripts, about a minute.
@@ -25,15 +27,24 @@ the shared USDT → IDR rate fresh.
 - **Deposit / withdraw panel** for the current coin: chain status (`D✓ W✓`),
   min/max, withdrawal fee in coin **and rupiah**, plus Deposit/Withdraw buttons.
 - **Bybit's canvas book** gets a converted IDR orderbook fed by Bybit's own
-  depth worker and styled like the native panel. It docks between the chart and
-  the orderbook (the chart makes room), drags like a normal panel, and snaps
-  back with its dock button.
+  depth worker and styled like the native panel: 24px rows with the same level
+  count, gold IDR values, and a B/S pressure bar at the bottom. It sits on the
+  right of the native orderbook (the chart and native book shift left), drags
+  like a normal panel, and snaps back with its dock button.
+- **OKX's canvas book** gets the same treatment from OKX's public `books` feed
+  (snapshot + updates), with the public REST orderbook as a fallback. The whole
+  left column is narrowed, the native book slides left, and the converted book
+  is inserted into OKX's FlexLayout on its right, so it is part of the page
+  layout rather than an overlay. Its header uses OKX's own tab bar, toolbar and
+  plain column headings, its rows use OKX's 23px row height and the same level
+  count, and a native-style B/S bar fills the bottom, so the two books line up
+  row for row.
 - **Indodax**, already priced in rupiah, gets a compact card with the last
   price, **1% margin**, network and withdrawal fee — each on its own row.
 - **One rate, two scripts.** The updater refreshes USDT/IDR every 15 minutes;
   the orderbook reads it from shared storage, no reload needed.
 
-Tested against live layouts of all six exchanges. Nothing depends on hashed
+Tested against live layouts of all eight exchanges. Nothing depends on hashed
 class names: the engine finds the rows and re-checks `price × amount ≈ total`
 (or maps columns positionally where an exchange wants that), so a redesign is a
 rescan, not a rewrite. See [How the orderbook detection works](#how-the-orderbook-detection-works).
@@ -58,7 +69,9 @@ Full walkthrough: **[INSTALL.md](INSTALL.md)** — short version:
 3. Open a trade page, e.g. <https://www.gate.com/trade/BTC_USDT>,
    <https://www.binance.com/en/trade/BTC_USDT>,
    <https://www.kucoin.com/trade/BTC-USDT>,
-   <https://www.bybit.com/en/trade/spot/BTC/USDT> or
+   <https://www.bybit.com/en/trade/spot/BTC/USDT>,
+   <https://www.okx.com/trade-spot/btc-usdt>,
+   <https://www.bitget.com/spot/BTCUSDT> or
    <https://indodax.com/market/BTCIDR>, and refresh once.
 
 Both scripts declare `@storageName tradecat`, which is how they share the rate
@@ -108,12 +121,16 @@ renders); the other exchanges expose more or less of the same data:
 | Binance | `GET /bapi/capital/v1/public/capital/getNetworkCoinAll` (public) | `data[].networkList[]` (`network`, `depositEnable`, `withdrawEnable`, `withdrawFee`, `withdrawMin`, `withdrawMax`) |
 | KuCoin | `GET /api/v3/currencies/COIN` (public) | `data.chains[]` (`chainName`, `isDepositEnabled`, `isWithdrawEnabled`, `withdrawMinFee`, `withdrawMinSize`) |
 | Bybit | `GET api2 /v3/private/cht/asset-common/coin-config` (session) | `result.rows[].chains[]` (`chain`, `chainDeposit`, `chainWithdraw`, `withdrawFee`, `withdrawMin`, `withdrawMax`) |
+| OKX | `GET /api/v5/asset/currencies?ccy=COIN` (API key/session) | `data[]` (`chain`, `canDep`, `canWd`, `minWd`, `maxWd`, `fee`) |
+| Bitget | `GET api/v2/spot/public/coins?coin=COIN` (public) | `data[].chains[]` (`chain`, `rechargeable`, `withdrawable`, `withdrawFee`, `minWithdrawAmount`) |
 
 Binance returns every coin in one payload, so the script keeps one copy for ten
 minutes instead of re-downloading it per coin. Bybit's endpoint is session
-backed, so a logged-out tab shows `Log in to load network fees` while the
-orderbook panel keeps working. Prices for the fee conversion come from the
-public tickers (`api.binance.com`, `api.kucoin.com`, `api.bybit.com`).
+backed and OKX's asset endpoint requires an API key/session, so a logged-out tab
+shows `Log in to load network fees` while the orderbook panel keeps working.
+Prices for the fee conversion come from the public tickers
+(`api.binance.com`, `api.kucoin.com`, `api.bybit.com`, `www.okx.com`,
+`api.bitget.com`).
 
 gate's fee table used to sit behind the session gateway
 `POST /json_svr/query?u=116` (`type=getWithdrawChainsInfo`). That handler is
@@ -187,7 +204,9 @@ re-renders are handled once by the engine (`src/lib/orderbook.ts`):
 | mexc | `*orderbookItem*` rows, then `*asks*` / `*bids*` boxes, then structure |
 | binance | `.row-content` rows (mapped by column so the product test is not required), then structure; follows `trd-orderbook-visual` (Amount/Cumulative) |
 | kucoin | virtualised grid rows, mapped by column position (its Total column is cumulative, so the product check does not apply) |
-| bybit | no DOM rows (canvas): `Worker.prototype.onmessage` is wrapped at document-start, the `spot.ob_` depth frames drive `lib/bybit.ts`, and the panel is anchored left of the native book |
+| bybit | no DOM rows (canvas): `Worker.prototype.onmessage` is wrapped at document-start, the `spot.ob_` depth frames drive `lib/bybit.ts`, and the panel sits right of the native book with matching 24px rows and a B/S bar |
+| okx | no DOM rows (canvas): `lib/okx.ts` subscribes to the public `books` WebSocket channel and falls back to `/api/v5/market/books`; the panel is a real FlexLayout column right of the native book, with matching 23px rows and a B/S bar |
+| bitget | three-cell `<ul>` rows found structurally; the header `<ul>` is skipped by the numeric triple check |
 | generic | structure only |
 
 The structural rule needs no class names:
@@ -302,6 +321,8 @@ bun run live https://www.gate.com/trade/BTC_USDT   # real page, real DOM
 bun run live https://www.mexc.fm/exchange/BTC_USDT --shot /tmp/mexc.png
 bun run live https://www.binance.com/en/trade/BTC_USDT
 bun run live https://www.bybit.com/en/trade/spot/BTC/USDT --start   # worker hook needs document-start
+bun run live https://www.okx.com/trade-spot/btc-usdt
+bun run live https://www.bitget.com/spot/BTCUSDT
 bun run live https://indodax.com/market/BTCIDR
 ```
 
@@ -331,10 +352,11 @@ src/
   lib/orderbook.ts        engine: render, fit, heartbeat, observers, debug
   lib/detect.ts           structural row detection (price × amount ≈ total)
   lib/dom.ts              injected-text filtering, leaf walking, cell lookup
-  lib/exchanges/          gate / mexc / binance / kucoin / generic row locators
+  lib/exchanges/          gate / mexc / binance / kucoin / bitget / generic locators
   lib/coininfo.ts         deposit/withdraw per coin + chain (all exchanges)
   lib/panel.ts            shadow-DOM panel (chains + Deposit/Withdraw buttons)
   lib/bybit.ts            Worker-hooked converted orderbook (Bybit canvas)
+  lib/okx.ts              WebSocket-fed converted orderbook (OKX canvas)
   lib/simple.ts           Indodax fee + 1% margin panel
   lib/site.ts             site detection, pair parsing, deposit/withdraw URLs
 scripts/
@@ -373,13 +395,24 @@ file).
   overlay. `lib/bybit.ts` wraps `Worker.prototype.onmessage` at document-start
   to capture Bybit's own `spot.ob_` frames (same trick as the reference
   `Bybit Price Interceptor`) and renders a twin of the native panel: same 316px
-  width, tab header with the orange underline, 24px rows, red ask / green bid
-  prices, white qty/total, matching depth bars, and a mid-price row with the
-  native direction arrow. It docks between the chart and the orderbook by
-  narrowing the chart, can be dragged anywhere (position is remembered), and
-  the dock button snaps it back. Rows are dynamic (5–24 per side, 10 at the
-  default height). If no worker frame arrives, it falls back to the public
-  `/v5/market/orderbook` every 3 s.
+  width, tab header with the orange underline, 24px rows with the same level
+  count as Bybit's canvas, gold IDR price/total values, white qty, matching
+  depth bars, a mid-price row with the native direction arrow, and a fake B/S
+  pressure bar at the bottom. It sits on the right of the native book by
+  narrowing the chart and shifting the native book left, can be dragged
+  anywhere (position is remembered), and the dock button snaps it back. If no
+  worker frame arrives, it falls back to the public `/v5/market/orderbook`
+  every 3 s.
+- OKX also draws its spot orderbook on a `<canvas>` stack. `lib/okx.ts`
+  subscribes to the public `books` channel (snapshot + incremental updates),
+  keeps the book in memory and renders a 300px converted pane. The native book
+  stays in place as the anchor; every left-column pane is narrowed, the native
+  book slides left, and the converted pane is inserted on its **right**, before
+  the trade form. A saved workspace that stacks the Buy/Sell form under the
+  chart is narrowed too, so nothing is covered. Rows are 23px high and use the
+  same count as OKX's canvas (8 per side at the default height), so the two
+  books can be compared row for row. If the socket is blocked, it polls the
+  public `/api/v5/market/books` endpoint instead.
 - Indodax's finance page needs a login; logged out, the panel says so and only
   the price/1% margin are shown.
 - MEXC's asset endpoints are behind bot protection from some networks; when they
@@ -389,4 +422,6 @@ file).
   their generic wallet pages, since the coin is chosen inside the app):
   gate `/myaccount/{deposit,withdraw}/<COIN>`,
   mexc `/assets/{deposit,withdraw}/<COIN>`,
-  KuCoin `/assets/coin` (deposit) and `/assets/withdraw` (withdraw).
+  KuCoin `/assets/coin` (deposit) and `/assets/withdraw` (withdraw),
+  OKX `/balance/recharge` and `/balance/withdraw`,
+  Bitget `/asset/deposit` and `/asset/withdraw`.

@@ -5,8 +5,8 @@
 // @supportURL   https://github.com/sulthonuladib/tradecat/issues
 // @updateURL    https://raw.githubusercontent.com/sulthonuladib/tradecat/main/dist/tradecat-idr.user.js
 // @downloadURL  https://raw.githubusercontent.com/sulthonuladib/tradecat/main/dist/tradecat-idr.user.js
-// @version      0.4.7
-// @description  IDR price beside every orderbook price, Total (USDT) replaced by IDR volume, plus deposit/withdraw status with chain details and quick Deposit/Withdraw buttons. Works on gate.com, mexc.fm, binance.com, kucoin.com and bybit.com; Indodax gets a compact fee + 1% margin readout.
+// @version      0.4.19
+// @description  IDR price beside every orderbook price, Total (USDT) replaced by IDR volume, plus deposit/withdraw status with chain details and quick Deposit/Withdraw buttons. Works on gate.com, mexc.fm, binance.com, kucoin.com, bybit.com, okx.com and bitget.com; Indodax gets a compact fee + 1% margin readout.
 // @author       sulthonuladib
 // @license      MIT
 // @match        https://www.gate.com/trade/*
@@ -23,6 +23,10 @@
 // @match        https://www.kucoin.com/*/trade/*
 // @match        https://www.bybit.com/trade/spot/*
 // @match        https://www.bybit.com/*/trade/spot/*
+// @match        https://www.okx.com/trade-spot/*
+// @match        https://www.okx.com/trade-margin/*
+// @match        https://www.bitget.com/spot/*
+// @match        https://www.bitget.com/*/spot/*
 // @match        https://indodax.com/market/*
 // @match        https://indodax.com/trade/*
 // @match        https://www.indodax.com/market/*
@@ -44,6 +48,8 @@
 // @connect      api.kucoin.com
 // @connect      api.bybit.com
 // @connect      api2.bybit.com
+// @connect      www.okx.com
+// @connect      api.bitget.com
 // @connect      indodax.com
 // @connect      api.coingecko.com
 // ==/UserScript==
@@ -125,7 +131,7 @@ coin:
 
 (() => {
   // src/lib/site.ts
-  var FORCED = ["gate", "mexc", "binance", "kucoin", "bybit", "indodax"];
+  var FORCED = ["gate", "mexc", "binance", "kucoin", "bybit", "okx", "bitget", "indodax"];
   function detectSite(host = location.hostname) {
     const forced = globalThis.__TRADECAT_SITE__;
     if (forced && FORCED.includes(forced))
@@ -140,6 +146,10 @@ coin:
       return "kucoin";
     if (/(^|\.)bybit\.com$/.test(host))
       return "bybit";
+    if (/(^|\.)okx\.com$/.test(host))
+      return "okx";
+    if (/(^|\.)bitget\.com$/.test(host))
+      return "bitget";
     if (/(^|\.)indodax\.com$/.test(host))
       return "indodax";
     return "generic";
@@ -148,10 +158,14 @@ coin:
     return site === "indodax";
   }
   function usesApiBook(site) {
-    return site === "bybit";
+    return site === "bybit" || site === "okx";
   }
   var QUOTES = ["USDT", "IDR", "BTC", "USDC", "BUSD", "ETH"];
   function currentPair(path = location.pathname) {
+    const okx = path.match(/\/trade-(?:spot|margin)\/([A-Za-z0-9]{1,20})[_-]([A-Za-z0-9]{1,12})/i);
+    if (okx?.[1] && okx[2]) {
+      return { base: okx[1].toUpperCase(), quote: okx[2].toUpperCase() };
+    }
     const bybit = path.match(/\/trade\/(?:spot|linear|inverse)\/([A-Za-z0-9]{1,16})\/([A-Za-z0-9]{1,12})/);
     if (bybit?.[1] && bybit[2]) {
       return { base: bybit[1].toUpperCase(), quote: bybit[2].toUpperCase() };
@@ -160,7 +174,7 @@ coin:
     if (match?.[1] && match[2]) {
       return { base: match[1].toUpperCase(), quote: match[2].toUpperCase() };
     }
-    const compact = path.match(/\/(?:trade|market)\/([A-Za-z0-9]{2,20})(?:\/index\.html)?\/?$/);
+    const compact = path.match(/\/(?:trade|market|spot)\/([A-Za-z0-9]{2,20})(?:\/index\.html)?\/?$/);
     const symbol = compact?.[1]?.toUpperCase();
     if (symbol && /^[A-Z0-9]+$/.test(symbol)) {
       for (const quote of QUOTES) {
@@ -186,6 +200,10 @@ coin:
       return `${base}/assets/coin`;
     if (site === "bybit")
       return `${base}/en/assets/deposit`;
+    if (site === "okx")
+      return `${base}/balance/recharge`;
+    if (site === "bitget")
+      return `${base}/asset/deposit`;
     return "";
   }
   function withdrawUrl(site, coin) {
@@ -200,6 +218,10 @@ coin:
       return `${base}/assets/withdraw`;
     if (site === "bybit")
       return `${base}/en/assets/withdraw`;
+    if (site === "okx")
+      return `${base}/balance/withdraw`;
+    if (site === "bitget")
+      return `${base}/asset/withdraw`;
     return "";
   }
 
@@ -571,13 +593,14 @@ coin:
     [1e6, " jt"],
     [1000, " rb"]
   ];
-  function formatCompactIdr(value) {
+  function formatCompactIdr(value, digits = 2) {
     const abs = Math.abs(value);
+    const maximumFractionDigits = Math.max(0, Math.min(8, digits));
     for (const [divisor, suffix] of COMPACT_UNITS) {
       if (abs >= divisor)
-        return idNum(value / divisor, { maximumFractionDigits: 2 }) + suffix;
+        return idNum(value / divisor, { maximumFractionDigits }) + suffix;
     }
-    return idNum(value, { maximumFractionDigits: 2 });
+    return idNum(value, { maximumFractionDigits });
   }
   function formatIdr(value, options = {}) {
     if (!Number.isFinite(value))
@@ -608,7 +631,7 @@ coin:
       maximumFractionDigits: fraction
     });
     if (mode === "compact")
-      return prefix + formatCompactIdr(value);
+      return prefix + formatCompactIdr(value, options.compactDecimals ?? 2);
     if (mode === "auto") {
       const limit = options.maxFullLength ?? 13;
       return full.length <= limit ? full : prefix + formatCompactIdr(value);
@@ -999,6 +1022,38 @@ coin:
     }
   };
 
+  // src/lib/exchanges/bitget.ts
+  var ROW_SELECTORS2 = [
+    '[class*="orderbook" i] ul',
+    '[class*="order-book" i] ul',
+    '[class*="depth" i] ul',
+    '[data-testid*="orderbook" i] ul',
+    "ul"
+  ];
+  var SCOPE_SELECTORS2 = [
+    '[class*="orderbook" i]',
+    '[class*="order-book" i]',
+    '[class*="depth" i]'
+  ];
+  var bitgetAdapter = {
+    id: "bitget",
+    cacheMs: 300,
+    locate(doc) {
+      const hinted = locateRows(doc, { rows: ROW_SELECTORS2, scopes: SCOPE_SELECTORS2 });
+      if (hinted && hinted.length > 0)
+        return hinted;
+      const header = Array.from(doc.querySelectorAll("*")).find((el) => el.children.length === 0 && /^order book$/i.test((el.textContent ?? "").trim()));
+      const scope = header?.closest('[class*="react-grid-item" i]') ?? header?.parentElement ?? null;
+      if (scope) {
+        const rows = detectRows(scope, 2);
+        if (rows.length > 0)
+          return rows;
+      }
+      const rows = detectRows(doc.body, 2);
+      return rows.length > 0 ? rows : null;
+    }
+  };
+
   // src/lib/exchanges/gate.ts
   var SCOPES = [
     '[id*="market-list" i]',
@@ -1054,13 +1109,13 @@ coin:
   };
 
   // src/lib/exchanges/kucoin.ts
-  var ROW_SELECTORS2 = [
+  var ROW_SELECTORS3 = [
     '[class*="ReactVirtualized__Grid__innerScrollContainer" i] > div',
     '[class*="orderbook-row" i]',
     '[class*="orderbook-item" i]',
     '[class*="orderBookItem" i]'
   ];
-  var SCOPE_SELECTORS2 = [
+  var SCOPE_SELECTORS3 = [
     '[class*="orderbook-content" i]',
     '[class*="order-book" i]',
     '[class*="orderbook" i]'
@@ -1069,10 +1124,10 @@ coin:
     id: "kucoin",
     cacheMs: 300,
     locate(doc) {
-      const positional = rowsByPosition(doc, ROW_SELECTORS2);
+      const positional = rowsByPosition(doc, ROW_SELECTORS3);
       if (positional)
         return positional;
-      return locateRows(doc, { rows: [], scopes: SCOPE_SELECTORS2 });
+      return locateRows(doc, { rows: [], scopes: SCOPE_SELECTORS3 });
     }
   };
 
@@ -1146,6 +1201,7 @@ coin:
     mexc: mexcAdapter,
     binance: binanceAdapter,
     kucoin: kucoinAdapter,
+    bitget: bitgetAdapter,
     generic: genericAdapter
   };
   function adapterFor(site = detectSite()) {
@@ -1716,7 +1772,8 @@ coin:
   var SUB_H = 30;
   var COLS_H = 32;
   var MID_H = 40;
-  var MIN_ROW_H = 24;
+  var FOOTER_H = 44;
+  var ROW_H = 24;
   var MAX_ROWS = 24;
   var POLL_FALLBACK_MS = 4000;
   var POLL_INTERVAL_MS = 3000;
@@ -1724,6 +1781,7 @@ coin:
   var POS_KEY = "ui.bybit.pos";
   var SELL_COLOR = "#f63649";
   var BUY_COLOR = "#06c167";
+  var GOLD = "#ead05a";
   var ACCENT = "#ff9c2e";
   var installed = false;
   var latest = null;
@@ -1787,7 +1845,8 @@ coin:
 }
 .panel[data-collapsed="true"] .sub,
 .panel[data-collapsed="true"] .cols,
-.panel[data-collapsed="true"] .rows { display: none; }
+.panel[data-collapsed="true"] .rows,
+.panel[data-collapsed="true"] .foot { display: none; }
 .head {
   display: flex; align-items: stretch; flex: none;
   height: ${HEADER_H}px; padding-left: 12px;
@@ -1827,9 +1886,9 @@ coin:
 .cols span:nth-child(2), .cols span:nth-child(3) { text-align: right; }
 .cols .arrow { margin-left: 3px; font-size: 9px; }
 .rows { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }
-.sell, .buy { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.sell, .buy { display: flex; flex-direction: column; flex: 0 0 auto; }
 .row {
-  position: relative; flex: 1; min-height: ${MIN_ROW_H}px;
+  position: relative; flex: 0 0 ${ROW_H}px; min-height: ${ROW_H}px;
   display: grid; grid-template-columns: 118px 86px 88px; gap: 0;
   align-items: center; padding: 0 12px; overflow: hidden;
   font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap;
@@ -1841,10 +1900,11 @@ coin:
 .row.sell .depth { background: rgba(239, 69, 74, 0.34); }
 .row.buy .depth { background: rgba(32, 178, 108, 0.34); }
 .row .v { position: relative; z-index: 1; overflow: hidden; text-overflow: ellipsis; }
-.row .v.price { color: ${SELL_COLOR}; }
-.row.buy .v.price { color: ${BUY_COLOR}; }
-.row .v.qty, .row .v.total { color: #ffffff; text-align: right; }
+.row .v.price { color: ${GOLD}; }
+.row .v.qty { color: #ffffff; text-align: right; }
+.row .v.total { color: ${GOLD}; text-align: right; }
 .mid {
+  box-sizing: border-box;
   display: flex; align-items: center; gap: 8px; flex: none;
   height: ${MID_H}px; padding: 0 12px;
   background: #101014;
@@ -1862,13 +1922,41 @@ coin:
 .mid.up .cur { color: ${BUY_COLOR}; }
 .mid .approx { color: #6a6e73; font-size: 12px; }
 .mid .spacer { flex: 1; }
+.foot {
+  box-sizing: border-box; flex: none;
+  height: ${FOOTER_H}px; padding: 11px 12px 13px;
+  background: #101014;
+}
+.ratio {
+  position: relative; height: 20px;
+  display: flex; align-items: center;
+  overflow: hidden; background: #0b0b0d; border-radius: 2px;
+}
+.ratio .buy-bg, .ratio .sell-bg { position: absolute; top: 0; height: 100%; }
+.ratio .buy-bg {
+  left: 0; background: rgba(6, 193, 103, 0.20);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+}
+.ratio .sell-bg { right: 0; background: rgba(246, 54, 73, 0.20); }
+.ratio .side {
+  position: relative; z-index: 1;
+  display: flex; align-items: center; gap: 5px;
+  font-size: 11px; font-variant-numeric: tabular-nums;
+}
+.ratio .buy-side { padding-left: 8px; color: ${BUY_COLOR}; }
+.ratio .sell-side { margin-left: auto; padding-right: 8px; color: ${SELL_COLOR}; }
+.ratio .tag {
+  width: 14px; height: 14px; border: 1px solid currentColor; border-radius: 2px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 10px; line-height: 1;
+}
 `;
   function num(value) {
     const parsed = Number(value);
     return Number.isFinite(parsed) ? parsed : 0;
   }
   var currency = (value) => formatIdr(value, { decimals: 2 });
-  var compact = (value) => formatIdr(value, { mode: "compact" });
+  var compact = (value) => formatIdr(value, { mode: "compact", compactDecimals: 6 });
   var plainUsdt = (value) => {
     const fixed = Math.abs(value) >= 1;
     return value.toLocaleString("en-US", {
@@ -1876,20 +1964,28 @@ coin:
       maximumFractionDigits: fixed ? 2 : 8
     });
   };
-  function convertSide(levels, rate, side) {
-    const top = levels.slice(0, MAX_ROWS);
+  function ratioFromDepth(depth, perSide) {
+    const bid = depth.b.slice(0, perSide).reduce((sum, [, qty]) => sum + num(qty), 0);
+    const ask = depth.a.slice(0, perSide).reduce((sum, [, qty]) => sum + num(qty), 0);
+    const total = bid + ask;
+    if (!(total > 0))
+      return 50;
+    return Math.max(1, Math.min(99, Math.round(bid / total * 100)));
+  }
+  function convertSide(levels, rate, side, limit) {
+    const top = levels.slice(0, Math.max(1, limit));
     let cumulative = 0;
     const rows = top.map(([priceRaw, qtyRaw]) => {
       const price = num(priceRaw);
       const qty = num(qtyRaw);
-      cumulative += qty;
       const priceIdr = price * rate;
-      const totalIdr = cumulative * priceIdr;
+      const levelIdr = qty * priceIdr;
+      cumulative += levelIdr;
       return {
         price: currency(priceIdr),
-        qty: compact(qty * priceIdr),
-        total: compact(totalIdr),
-        raw: totalIdr
+        qty: compact(levelIdr),
+        total: compact(cumulative),
+        raw: cumulative
       };
     });
     let max = 0;
@@ -1930,6 +2026,13 @@ coin:
       <div class="sell"></div>
       <div class="mid down"><span class="arrow"></span><span class="cur">—</span><span class="approx"></span><span class="spacer"></span></div>
       <div class="buy"></div>
+    </div>
+    <div class="foot">
+      <div class="ratio">
+        <div class="buy-bg"></div><div class="sell-bg"></div>
+        <div class="side buy-side"><span class="tag">B</span><span class="buy-pct">50%</span></div>
+        <div class="side sell-side"><span class="sell-pct">50%</span><span class="tag">S</span></div>
+      </div>
     </div>`;
     shadow.append(style, panel);
     const $ = (selector) => panel.querySelector(selector);
@@ -1941,6 +2044,10 @@ coin:
     const midEl = $(".mid");
     const curEl = $(".mid .cur");
     const approxEl = $(".mid .approx");
+    const buyBgEl = $(".ratio .buy-bg");
+    const sellBgEl = $(".ratio .sell-bg");
+    const buyPctEl = $(".ratio .buy-pct");
+    const sellPctEl = $(".ratio .sell-pct");
     const sellRows = Array.from({ length: MAX_ROWS }, () => makeRow("sell"));
     const buyRows = Array.from({ length: MAX_ROWS }, () => makeRow("buy"));
     sellEl.append(...sellRows.map((row) => row.el));
@@ -1984,6 +2091,13 @@ coin:
         row.el.title = `${data.price} · ${data.qty} · ${data.total}`;
       });
     };
+    const setRatio = (buyPct) => {
+      const sellPct = 100 - buyPct;
+      buyBgEl.style.width = `${buyPct}%`;
+      sellBgEl.style.width = `${sellPct}%`;
+      buyPctEl.textContent = `${buyPct}%`;
+      sellPctEl.textContent = `${sellPct}%`;
+    };
     const nativePrice = () => {
       const el = document.querySelector("#orderBookArea .new-price .price");
       if (!el)
@@ -2009,12 +2123,14 @@ coin:
           row.el.style.display = "none";
         curEl.textContent = "—";
         approxEl.textContent = "";
+        setRatio(50);
         return;
       }
-      const sell = convertSide(depth.a, rate, "sell");
-      const buy = convertSide(depth.b, rate, "buy");
+      const sell = convertSide(depth.a, rate, "sell", perSide);
+      const buy = convertSide(depth.b, rate, "buy", perSide);
       writeSide(sellRows, sell);
       writeSide(buyRows, buy);
+      setRatio(ratioFromDepth(depth, perSide));
       const native = nativePrice();
       const bestAsk = num(depth.a[0]?.[0]);
       const bestBid = num(depth.b[0]?.[0]);
@@ -2089,6 +2205,18 @@ coin:
       if (chart.style.width !== target)
         chart.style.width = target;
     };
+    let bookTransform = null;
+    const translateOf = (el) => {
+      const match = /translate\(\s*(-?[\d.]+)px\s*,\s*(-?[\d.]+)px\s*\)/.exec(el.style.transform);
+      if (!match)
+        return null;
+      return { x: Number(match[1]), y: Number(match[2]) };
+    };
+    const restoreBookPosition = () => {
+      const book = gridItemOf("#orderBookArea");
+      if (book && bookTransform !== null)
+        book.style.transform = bookTransform;
+    };
     const dock = () => {
       const chart = gridItemOf("#sfeKlineArea");
       const book = gridItemOf("#orderBookArea");
@@ -2098,22 +2226,40 @@ coin:
       const bookRect = book.getBoundingClientRect();
       if (bookRect.width < 100 || bookRect.height < 100)
         return false;
-      const left = bookRect.left - PANEL_WIDTH - GAP;
-      const chartWidth = left - chartRect.left - GAP;
-      if (chartWidth >= 300) {
+      const trade = document.querySelector("#sfeExchangeMainRight");
+      const rightLimit = trade?.getBoundingClientRect().left ?? window.innerWidth - 4;
+      const available = rightLimit - chartRect.left;
+      const panelWidth = Math.min(PANEL_WIDTH, available - 300 - bookRect.width - GAP * 3);
+      const chartWidth = available - bookRect.width - panelWidth - GAP * 3;
+      if (panelWidth >= 240 && chartWidth >= 300) {
+        if (bookTransform === null)
+          bookTransform = book.style.transform;
+        const parent = book.parentElement;
+        const parentLeft = parent?.getBoundingClientRect().left ?? 0;
+        const current = translateOf(book);
+        const targetLeft = chartRect.left + chartWidth + GAP;
+        const x = targetLeft - parentLeft;
+        const y = current?.y ?? 4;
         setChartWidth(chartWidth);
-        place(left, bookRect.top, PANEL_WIDTH, bookRect.height);
+        book.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+        place(targetLeft + bookRect.width + GAP, bookRect.top, panelWidth, bookRect.height);
         return true;
       }
-      setChartWidth(bookRect.left - chartRect.left - GAP);
-      if (bookRect.right + GAP + PANEL_WIDTH <= window.innerWidth - 4) {
-        place(bookRect.right + GAP, bookRect.top, PANEL_WIDTH, bookRect.height);
+      restoreBookPosition();
+      const restored = book.getBoundingClientRect();
+      const left = restored.left - PANEL_WIDTH - GAP;
+      const fallbackChartWidth = left - chartRect.left - GAP;
+      if (fallbackChartWidth >= 300) {
+        setChartWidth(fallbackChartWidth);
+        place(left, restored.top, PANEL_WIDTH, restored.height);
         return true;
       }
+      setChartWidth(restored.left - chartRect.left - GAP);
       place(window.innerWidth - PANEL_WIDTH - 14, Math.max(8, window.innerHeight - 460), PANEL_WIDTH, 440);
       return true;
     };
     const undockChart = () => {
+      restoreBookPosition();
       const chart = gridItemOf("#sfeKlineArea");
       const book = gridItemOf("#orderBookArea");
       if (!chart || !book)
@@ -2129,8 +2275,11 @@ coin:
         perSide = 0;
         return;
       }
-      const available = height - HEADER_H - SUB_H - COLS_H - MID_H;
-      perSide = Math.max(5, Math.min(MAX_ROWS, Math.floor(available / 2 / MIN_ROW_H)));
+      const canvas = document.querySelector("#orderBookArea canvas");
+      const canvasHeight = canvas?.getBoundingClientRect().height ?? 0;
+      const nativeRows = canvasHeight > 0 ? Math.max(1, Math.round(canvasHeight / ROW_H)) : MAX_ROWS;
+      const fit = Math.max(1, Math.floor((height - HEADER_H - SUB_H - COLS_H - MID_H - FOOTER_H) / (ROW_H * 2)));
+      perSide = Math.max(1, Math.min(MAX_ROWS, nativeRows, fit));
     };
     const layout = () => {
       if (stopped)
@@ -2271,6 +2420,7 @@ coin:
           clearTimeout(fallbackTimer);
         if (layoutTimer)
           clearInterval(layoutTimer);
+        undockChart();
         host.remove();
       },
       describe: () => {
@@ -2282,12 +2432,776 @@ coin:
     };
   }
 
+  // src/lib/okx.ts
+  var PANEL_WIDTH2 = 300;
+  var MIN_PANEL_WIDTH = 240;
+  var MIN_CHART_WIDTH = 280;
+  var GAP2 = 4;
+  var HEADER_H2 = 40;
+  var SUB_H2 = 30;
+  var COLS_H2 = 32;
+  var MID_H2 = 35;
+  var FOOTER_H2 = 41;
+  var ROW_H2 = 23;
+  var MAX_ROWS2 = 24;
+  var MAX_LEVELS = 100;
+  var WS_URL = "wss://ws.okx.com/ws/v5/public";
+  var REST_URL = "https://www.okx.com/api/v5/market/books";
+  var FALLBACK_DELAY_MS = 4000;
+  var POLL_INTERVAL_MS2 = 3000;
+  var RECONNECT_MS = 3000;
+  var SELL_COLOR2 = "#f6465d";
+  var BUY_COLOR2 = "#0ecb81";
+  var GOLD2 = "#ead05a";
+  var MUTED = "#909090";
+  var BAR_BUY = "#25a750";
+  var BAR_SELL = "#ca3f64";
+  var latest2 = null;
+  var restDepth2 = null;
+  var socket = null;
+  var socketKey = "";
+  var reconnectTimer = null;
+  var stoppedFeed = false;
+  var listeners3 = new Set;
+  var asks = new Map;
+  var bids = new Map;
+  var activeInst = "";
+  function num2(value) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  function applySide(map, rows) {
+    if (!Array.isArray(rows))
+      return;
+    for (const row of rows) {
+      if (!Array.isArray(row) || row.length < 2)
+        continue;
+      const price = String(row[0]);
+      const size = num2(row[1]);
+      if (!(num2(price) > 0))
+        continue;
+      if (size > 0)
+        map.set(price, size);
+      else
+        map.delete(price);
+    }
+  }
+  function sortLevels(map, side) {
+    const rows = [...map.entries()].filter(([, size]) => size > 0);
+    rows.sort((a, b) => side === "ask" ? num2(a[0]) - num2(b[0]) : num2(b[0]) - num2(a[0]));
+    return rows.slice(0, MAX_LEVELS).map(([price, size]) => [price, String(size)]);
+  }
+  function publish2() {
+    if (stoppedFeed)
+      return;
+    const a = sortLevels(asks, "ask");
+    const b = sortLevels(bids, "bid");
+    if (!a.length && !b.length)
+      return;
+    latest2 = { a, b, at: Date.now(), source: "ws" };
+    restDepth2 = null;
+    for (const listener of listeners3)
+      listener();
+  }
+  function ingest2(message) {
+    if (!message || typeof message !== "object")
+      return;
+    const arg = message.arg;
+    if (!arg || arg.channel !== "books" || String(arg.instId).toUpperCase() !== activeInst)
+      return;
+    const data = Array.isArray(message.data) ? message.data[0] : null;
+    if (!data)
+      return;
+    if (message.action === "snapshot") {
+      asks = new Map;
+      bids = new Map;
+    }
+    applySide(asks, data.asks);
+    applySide(bids, data.bids);
+    publish2();
+  }
+  function closeSocket() {
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+    if (socket) {
+      try {
+        socket.onopen = null;
+        socket.onmessage = null;
+        socket.onerror = null;
+        socket.onclose = null;
+        socket.close();
+      } catch {}
+      socket = null;
+    }
+  }
+  function connect(pair) {
+    const instId = `${pair.base}-${pair.quote}`.toUpperCase();
+    activeInst = instId;
+    if (socketKey === instId && socket)
+      return;
+    socketKey = instId;
+    closeSocket();
+    if (stoppedFeed || typeof WebSocket === "undefined")
+      return;
+    try {
+      const ws = new WebSocket(WS_URL);
+      socket = ws;
+      ws.onopen = () => {
+        try {
+          ws.send(JSON.stringify({ op: "subscribe", args: [{ channel: "books", instId }] }));
+        } catch {}
+      };
+      ws.onmessage = (event) => {
+        try {
+          ingest2(typeof event.data === "string" ? JSON.parse(event.data) : null);
+        } catch {}
+      };
+      ws.onerror = () => {};
+      ws.onclose = () => {
+        if (stoppedFeed)
+          return;
+        socket = null;
+        reconnectTimer = setTimeout(() => {
+          reconnectTimer = null;
+          if (activeInst === instId)
+            connect(pair);
+        }, RECONNECT_MS);
+      };
+    } catch {
+      socket = null;
+    }
+  }
+  function resetFeed() {
+    latest2 = null;
+    restDepth2 = null;
+    asks = new Map;
+    bids = new Map;
+    activeInst = "";
+    socketKey = "";
+    closeSocket();
+  }
+  var CSS2 = `
+:host { all: initial; }
+.panel {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column;
+  font: 12px/1.2 Inter, -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+  color: #ffffff; background: #000000;
+  border-radius: 0; overflow: hidden; user-select: none;
+}
+.head {
+  display: flex; align-items: stretch; flex: none;
+  height: ${HEADER_H2}px; padding-left: 8px;
+  background: #000000;
+}
+.tabs { display: flex; align-items: stretch; gap: 16px; flex: 1; }
+.tab {
+  display: flex; align-items: flex-start; padding-top: 13px;
+  font-size: 14px; font-weight: 400; line-height: 14px;
+  color: #fafafa;
+}
+.tab.active { color: #fafafa; }
+.tab.muted { color: ${MUTED}; cursor: default; pointer-events: none; }
+.head .icons { display: flex; align-items: center; gap: 2px; padding-right: 4px; }
+.icon {
+  all: unset; cursor: pointer; padding: 4px 5px; border-radius: 4px;
+  color: ${MUTED}; font-size: 13px; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.icon:hover { color: #ffffff; background: rgba(255,255,255,0.06); }
+.sub {
+  box-sizing: border-box;
+  display: flex; align-items: center; gap: 6px; flex: none;
+  height: ${SUB_H2}px; padding: 6px 12px 0;
+  color: ${MUTED}; font-size: 12px; font-weight: 400;
+}
+.sub .pair { color: #fafafa; }
+.sub .status { color: ${MUTED}; }
+.sub .spacer { flex: 1; }
+.sub .rate { color: ${MUTED}; font-size: 11px; }
+.cols {
+  box-sizing: border-box;
+  display: grid; grid-template-columns: 118px 82px 76px; gap: 0;
+  align-items: center; flex: none;
+  height: 16px; margin: 10px 0 6px; padding: 0 12px;
+  color: ${MUTED}; font-size: 12px; font-weight: 400; line-height: 16px;
+}
+.cols span:nth-child(2), .cols span:nth-child(3) { text-align: right; }
+.rows { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }
+.sell, .buy { display: flex; flex-direction: column; flex: 0 0 auto; }
+.row {
+  position: relative; flex: 0 0 ${ROW_H2}px; min-height: ${ROW_H2}px;
+  display: grid; grid-template-columns: 118px 82px 76px; gap: 0;
+  align-items: center; padding: 0 12px; overflow: hidden;
+  font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.row .depth {
+  position: absolute; right: 0; top: 0; height: 100%;
+  z-index: 0; transition: width 0.15s ease-out;
+}
+.row.sell .depth { background: rgba(246, 70, 93, 0.28); }
+.row.buy .depth { background: rgba(14, 203, 129, 0.28); }
+.row .v { position: relative; z-index: 1; overflow: hidden; text-overflow: ellipsis; }
+.row .v.price { color: ${GOLD2}; }
+.row .v.qty { color: #ffffff; text-align: right; }
+.row .v.total { color: ${GOLD2}; text-align: right; }
+.mid {
+  box-sizing: border-box;
+  display: flex; align-items: center; gap: 8px; flex: none;
+  height: ${MID_H2}px; padding: 0 12px;
+  background: #000000;
+  border-top: 1px solid #1c1e24; border-bottom: 1px solid #1c1e24;
+  font-variant-numeric: tabular-nums;
+}
+.mid .arrow {
+  width: 0; height: 0; flex: none;
+  border-left: 5px solid transparent; border-right: 5px solid transparent;
+}
+.mid.down .arrow { border-top: 8px solid ${SELL_COLOR2}; }
+.mid.up .arrow { border-bottom: 8px solid ${BUY_COLOR2}; }
+.mid .cur { font-size: 16px; font-weight: 600; line-height: 18px; }
+.mid.down .cur { color: ${SELL_COLOR2}; }
+.mid.up .cur { color: ${BUY_COLOR2}; }
+.mid .approx { color: #6a6e73; font-size: 12px; }
+.mid .spacer { flex: 1; }
+.foot {
+  box-sizing: border-box; flex: none;
+  height: ${FOOTER_H2}px; padding: 13px 12px 8px;
+  background: #000000;
+}
+.ratio {
+  position: relative; height: 20px;
+  display: flex; align-items: center;
+  overflow: hidden; background: #0b0b0d;
+}
+.ratio .buy-bg, .ratio .sell-bg { position: absolute; top: 0; height: 100%; }
+.ratio .buy-bg { left: 0; background: rgba(37, 167, 80, 0.20); }
+.ratio .sell-bg { right: 0; background: rgba(202, 63, 100, 0.20); }
+.ratio .side {
+  position: relative; z-index: 1;
+  display: flex; align-items: center; gap: 5px;
+  font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.ratio .buy-side { padding-left: 0; color: ${BAR_BUY}; }
+.ratio .sell-side { margin-left: auto; padding-right: 0; color: ${BAR_SELL}; }
+.ratio .tag {
+  width: 18px; height: 18px; border: 1px solid currentColor; border-radius: 2px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 12px; line-height: 1;
+}
+`;
+  var currency2 = (value) => formatIdr(value, { decimals: 2 });
+  var compact2 = (value) => formatIdr(value, { mode: "compact", compactDecimals: 6 });
+  var plainUsdt2 = (value) => {
+    const fixed = Math.abs(value) >= 1;
+    return value.toLocaleString("en-US", {
+      minimumFractionDigits: fixed ? 2 : 0,
+      maximumFractionDigits: fixed ? 2 : 8
+    });
+  };
+  function ratioFromDepth2(depth, perSide) {
+    const bid = depth.b.slice(0, perSide).reduce((sum, [, qty]) => sum + num2(qty), 0);
+    const ask = depth.a.slice(0, perSide).reduce((sum, [, qty]) => sum + num2(qty), 0);
+    const total = bid + ask;
+    if (!(total > 0))
+      return 50;
+    return Math.max(1, Math.min(99, Math.round(bid / total * 100)));
+  }
+  function convertSide2(levels, rate, side, limit) {
+    const top = levels.slice(0, Math.max(1, limit));
+    let cumulative = 0;
+    const rows = top.map(([priceRaw, qtyRaw]) => {
+      const price = num2(priceRaw);
+      const qty = num2(qtyRaw);
+      const priceIdr = price * rate;
+      const levelIdr = qty * priceIdr;
+      cumulative += levelIdr;
+      return {
+        price: currency2(priceIdr),
+        qty: compact2(levelIdr),
+        total: compact2(cumulative),
+        raw: cumulative
+      };
+    });
+    let max = 0;
+    for (const row of rows)
+      max = Math.max(max, row.raw);
+    const converted = rows.map(({ raw, ...row }) => ({ ...row, pct: max > 0 ? raw / max * 100 : 0 }));
+    return side === "sell" ? converted.reverse() : converted;
+  }
+  function mountOkxBook() {
+    stoppedFeed = false;
+    const host = document.createElement("div");
+    host.id = "tradecat-book-host";
+    host.style.cssText = `position:absolute;z-index:20;left:0;top:0;width:${PANEL_WIDTH2}px;height:400px;display:none;`;
+    const shadow = host.attachShadow({ mode: "open" });
+    const splitterStyle = document.createElement("style");
+    splitterStyle.textContent = `.flexlayout__splitter { background: transparent !important; }
+.flexlayout__splitter:hover, .flexlayout__splitter:active { background: #2e2e2e !important; }`;
+    (document.head ?? document.documentElement).appendChild(splitterStyle);
+    const style = document.createElement("style");
+    style.textContent = CSS2;
+    const panel = document.createElement("div");
+    panel.className = "panel";
+    panel.innerHTML = `
+    <div class="head">
+      <div class="tabs">
+        <span class="tab active">Converted IDR</span>
+        <span class="tab muted" title="Use the native panel for last trades">Last trades</span>
+      </div>
+      <div class="icons">
+        <button class="icon" data-act="refresh" title="Refresh depth">↻</button>
+      </div>
+    </div>
+    <div class="sub">
+      <span class="pair">—</span>
+      <span class="status">waiting…</span>
+      <span class="spacer"></span>
+      <span class="rate"></span>
+    </div>
+    <div class="cols"><span>Price (IDR)</span><span>Qty (IDR)</span><span>Total (IDR)</span></div>
+    <div class="rows">
+      <div class="sell"></div>
+      <div class="mid down"><span class="arrow"></span><span class="cur">—</span><span class="approx"></span><span class="spacer"></span></div>
+      <div class="buy"></div>
+    </div>
+    <div class="foot">
+      <div class="ratio">
+        <div class="buy-bg"></div><div class="sell-bg"></div>
+        <div class="side buy-side"><span class="tag">B</span><span class="buy-pct">50%</span></div>
+        <div class="side sell-side"><span class="sell-pct">50%</span><span class="tag">S</span></div>
+      </div>
+    </div>`;
+    shadow.append(style, panel);
+    const $ = (selector) => panel.querySelector(selector);
+    const pairEl = $(".sub .pair");
+    const statusEl = $(".sub .status");
+    const rateEl = $(".sub .rate");
+    const colsEl = $(".cols");
+    const footEl = $(".foot");
+    const sellEl = $(".sell");
+    const buyEl = $(".buy");
+    const midEl = $(".mid");
+    const curEl = $(".mid .cur");
+    const approxEl = $(".mid .approx");
+    const buyBgEl = $(".ratio .buy-bg");
+    const sellBgEl = $(".ratio .sell-bg");
+    const buyPctEl = $(".ratio .buy-pct");
+    const sellPctEl = $(".ratio .sell-pct");
+    const sellRows = Array.from({ length: MAX_ROWS2 }, () => makeRow("sell"));
+    const buyRows = Array.from({ length: MAX_ROWS2 }, () => makeRow("buy"));
+    sellEl.append(...sellRows.map((row) => row.el));
+    buyEl.append(...buyRows.map((row) => row.el));
+    let stopped = false;
+    let scheduled = false;
+    let pollTimer = null;
+    let fallbackTimer = null;
+    let layoutTimer = null;
+    let base = "";
+    let quote = "";
+    let perSide = 10;
+    let lastMid = 0;
+    let layoutRoot = null;
+    const originalWidths = new Map;
+    const originalLefts = new Map;
+    let paneApplied = false;
+    function makeRow(kind) {
+      const el = document.createElement("div");
+      el.className = `row ${kind}`;
+      const depth = document.createElement("div");
+      depth.className = "depth";
+      const price = document.createElement("span");
+      price.className = "v price";
+      const qty = document.createElement("span");
+      qty.className = "v qty";
+      const total = document.createElement("span");
+      total.className = "v total";
+      el.append(depth, price, qty, total);
+      return { el, depth, price, qty, total };
+    }
+    const setRatio = (buyPct) => {
+      const sellPct = 100 - buyPct;
+      buyBgEl.style.width = `${buyPct}%`;
+      sellBgEl.style.width = `${sellPct}%`;
+      buyPctEl.textContent = `${buyPct}%`;
+      sellPctEl.textContent = `${sellPct}%`;
+    };
+    const writeSide = (rows, converted) => {
+      rows.forEach((row, index) => {
+        const data = index < perSide ? converted[index] : undefined;
+        if (!data) {
+          row.el.style.display = "none";
+          return;
+        }
+        row.el.style.display = "grid";
+        row.price.textContent = data.price;
+        row.qty.textContent = data.qty;
+        row.total.textContent = data.total;
+        row.depth.style.width = `${data.pct}%`;
+        row.el.title = `${data.price} · ${data.qty} · ${data.total}`;
+      });
+    };
+    const nativePrice = () => {
+      const wrap = document.querySelector('[class*="index_priceWrap" i]');
+      const el = wrap?.querySelector('[class*="index_tickerPrice" i], button') ?? null;
+      if (!el)
+        return null;
+      const value = parseNumber(el.textContent ?? "");
+      if (!value || value <= 0)
+        return null;
+      const cls = typeof wrap?.className === "string" ? wrap.className : "";
+      const up = /(?:^|[_-])up(?:[_-]|$)/i.test(cls) || !/(?:^|[_-])down(?:[_-]|$)/i.test(cls) && value >= lastMid;
+      return { value, up };
+    };
+    const render = () => {
+      if (stopped)
+        return;
+      const depth = latest2 ?? restDepth2;
+      const rate = currentRate().rate;
+      pairEl.textContent = base && quote ? `${base}/${quote}` : "—";
+      rateEl.textContent = rate > 0 ? `1 USDT = ${formatIdr(rate, { mode: "full", prefix: "Rp. " })}` : "rate not set";
+      statusEl.textContent = latest2 ? "live ws" : restDepth2 ? "rest fallback" : "waiting…";
+      if (!depth || rate <= 0) {
+        for (const row of [...sellRows, ...buyRows])
+          row.el.style.display = "none";
+        curEl.textContent = "—";
+        approxEl.textContent = "";
+        setRatio(50);
+        return;
+      }
+      writeSide(sellRows, convertSide2(depth.a, rate, "sell", perSide));
+      writeSide(buyRows, convertSide2(depth.b, rate, "buy", perSide));
+      setRatio(ratioFromDepth2(depth, perSide));
+      const native = nativePrice();
+      const bestAsk = num2(depth.a[0]?.[0]);
+      const bestBid = num2(depth.b[0]?.[0]);
+      const midUsdt = native?.value ?? (bestAsk && bestBid ? (bestAsk + bestBid) / 2 : bestAsk || bestBid);
+      const up = native ? native.up : midUsdt >= lastMid;
+      if (midUsdt > 0)
+        lastMid = midUsdt;
+      midEl.classList.toggle("up", up);
+      midEl.classList.toggle("down", !up);
+      curEl.textContent = midUsdt > 0 ? currency2(midUsdt * rate) : "—";
+      approxEl.textContent = midUsdt > 0 ? `≈ ${plainUsdt2(midUsdt)} USDT` : "";
+    };
+    const schedule = () => {
+      if (scheduled || stopped)
+        return;
+      scheduled = true;
+      requestAnimationFrame(() => {
+        scheduled = false;
+        render();
+      });
+    };
+    const onDepth = () => {
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+      if (fallbackTimer) {
+        clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
+      schedule();
+    };
+    const loadRest = async () => {
+      if (stopped || !base || !quote || latest2)
+        return;
+      try {
+        const body = await requestJson(`${REST_URL}?instId=${encodeURIComponent(`${base}-${quote}`)}&sz=50`, 1e4);
+        const row = body?.data?.[0];
+        if (!row || latest2)
+          return;
+        restDepth2 = { a: row.asks ?? [], b: row.bids ?? [], at: Date.now(), source: "rest" };
+        schedule();
+      } catch {}
+    };
+    const startFallback = () => {
+      if (pollTimer || latest2 || stopped)
+        return;
+      loadRest();
+      pollTimer = setInterval(() => {
+        if (!latest2)
+          loadRest();
+      }, POLL_INTERVAL_MS2);
+    };
+    const tabsetFor = (label) => {
+      const buttons = Array.from(document.querySelectorAll(".flexlayout__tab_button"));
+      const button = buttons.find((item) => label.test((item.textContent ?? "").replace(/\s+/g, " ").trim()));
+      return button?.closest(".flexlayout__tabset") ?? null;
+    };
+    const rememberWidth = (el) => {
+      if (!originalWidths.has(el))
+        originalWidths.set(el, el.style.width);
+    };
+    const setWidth = (el, width) => {
+      rememberWidth(el);
+      const value = `${Math.round(width)}px`;
+      if (el.style.width !== value)
+        el.style.width = value;
+    };
+    const rememberLeft = (el) => {
+      if (!originalLefts.has(el))
+        originalLefts.set(el, el.style.left);
+    };
+    const setLeft = (el, left) => {
+      rememberLeft(el);
+      const value = `${Math.round(left)}px`;
+      if (el.style.left !== value)
+        el.style.left = value;
+    };
+    const restorePaneStyles = () => {
+      for (const [el, width] of originalWidths)
+        el.style.width = width;
+      for (const [el, left] of originalLefts)
+        el.style.left = left;
+      originalWidths.clear();
+      originalLefts.clear();
+    };
+    const isPane = (el) => el instanceof HTMLElement && (el.classList.contains("flexlayout__tabset") || el.classList.contains("flexlayout__tab"));
+    const styleNumber = (el, key) => {
+      const value = parseFloat(el.style[key]);
+      return Number.isFinite(value) ? value : null;
+    };
+    const shrinkLeftColumn = (layout, chartLeft, bookLeft, targetRight, bookTop, bookBottom) => {
+      for (const el of Array.from(layout.children)) {
+        if (!isPane(el))
+          continue;
+        const left = styleNumber(el, "left");
+        const width = styleNumber(el, "width");
+        const top = styleNumber(el, "top");
+        const height = styleNumber(el, "height");
+        if (left === null || width === null || top === null || height === null)
+          continue;
+        if (left < chartLeft - 1 || left >= bookLeft - 1)
+          continue;
+        if (!(top < bookBottom - 4 && top + height > bookTop + 1))
+          continue;
+        rememberWidth(el);
+        const original = parseFloat(originalWidths.get(el) ?? "");
+        const maxWidth = Number.isFinite(original) ? original : width;
+        const desired = Math.max(1, Math.min(maxWidth, targetRight - left));
+        if (Math.abs(desired - width) > 1)
+          setWidth(el, desired);
+      }
+    };
+    const moveBookColumn = (layout, book, newLeft) => {
+      const oldLeft = styleNumber(book, "left");
+      const top = styleNumber(book, "top");
+      const height = styleNumber(book, "height");
+      setLeft(book, newLeft);
+      if (oldLeft === null || top === null)
+        return;
+      for (const el of Array.from(layout.children)) {
+        if (!(el instanceof HTMLElement) || !el.classList.contains("flexlayout__tab"))
+          continue;
+        const left = styleNumber(el, "left");
+        const tabTop = styleNumber(el, "top");
+        if (left === null || tabTop === null)
+          continue;
+        const inBookRow = tabTop >= top - 1 && (height === null || tabTop < top + height - 1);
+        if (Math.abs(left - oldLeft) < 1 && inBookRow)
+          setLeft(el, newLeft);
+      }
+    };
+    const rightLimitFor = (layout, bookRect, rootRect) => {
+      let limit = Math.min(rootRect.right, window.innerWidth);
+      for (const el of Array.from(layout.children)) {
+        if (!isPane(el))
+          continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.width < 1 || rect.height < 1)
+          continue;
+        if (rect.left > bookRect.right + 1 && rect.left < limit)
+          limit = rect.left;
+      }
+      return limit;
+    };
+    const hidePane = () => {
+      if (paneApplied)
+        restorePaneStyles();
+      paneApplied = false;
+      host.style.display = "none";
+    };
+    const applyPane = () => {
+      const root = document.querySelector(".flexlayout__layout");
+      if (!root) {
+        hidePane();
+        return false;
+      }
+      if (root !== layoutRoot) {
+        restorePaneStyles();
+        layoutRoot = root;
+      }
+      const book = tabsetFor(/^Order book\b/i);
+      const chart = tabsetFor(/^Chart\b/i);
+      if (!book || !chart) {
+        hidePane();
+        return false;
+      }
+      if (host.parentElement !== root)
+        root.appendChild(host);
+      const rootRect = root.getBoundingClientRect();
+      const bookRect = book.getBoundingClientRect();
+      const chartRect = chart.getBoundingClientRect();
+      const bookWidth = bookRect.width;
+      const bookTop = styleNumber(book, "top") ?? bookRect.top - rootRect.top;
+      const bookHeight = styleNumber(book, "height") ?? bookRect.height;
+      const bookBottom = bookTop + bookHeight;
+      const rightLimit = rightLimitFor(root, bookRect, rootRect);
+      const available = rightLimit - chartRect.left;
+      const maxPanel = available - MIN_CHART_WIDTH - bookWidth - GAP2 * 3;
+      if (maxPanel < MIN_PANEL_WIDTH) {
+        hidePane();
+        return false;
+      }
+      const panelWidth = Math.min(PANEL_WIDTH2, maxPanel);
+      const chartWidth = available - bookWidth - panelWidth - GAP2 * 3;
+      const rootLeft = rootRect.left;
+      const chartLeft = chartRect.left - rootLeft;
+      const newBookLeft = chartLeft + chartWidth + GAP2;
+      const targetRight = newBookLeft - GAP2;
+      shrinkLeftColumn(root, chartLeft, newBookLeft, targetRight, bookTop, bookBottom);
+      moveBookColumn(root, book, newBookLeft);
+      host.style.left = `${Math.round(newBookLeft + bookWidth + GAP2)}px`;
+      host.style.top = `${Math.round(bookTop)}px`;
+      host.style.width = `${Math.round(panelWidth)}px`;
+      host.style.height = `${Math.round(bookHeight)}px`;
+      host.style.display = "";
+      paneApplied = true;
+      return true;
+    };
+    const updateRowCount = () => {
+      const height = host.getBoundingClientRect().height;
+      const book = tabsetFor(/^Order book\b/i);
+      const bookRect = book?.getBoundingClientRect() ?? null;
+      const textCanvases = Array.from(document.querySelectorAll('canvas[class*="index_canvas"][class*="-text"]')).map((canvas) => canvas.getBoundingClientRect()).filter((rect) => rect.width > 0 && rect.height > 0).sort((a, b) => a.top - b.top);
+      const ask = textCanvases[0];
+      const bid = textCanvases[1];
+      if (bookRect && ask && bid) {
+        const rowsStart = Math.max(HEADER_H2, ask.top - bookRect.top);
+        const colsTop = Math.max(0, rowsStart - HEADER_H2 - SUB_H2 - 16 - 6);
+        colsEl.style.marginTop = `${Math.round(colsTop)}px`;
+        const midHeight = Math.max(20, Math.min(70, bid.top - ask.bottom));
+        midEl.style.height = `${Math.round(midHeight)}px`;
+        const footerHeight = Math.max(24, bookRect.bottom - bid.bottom);
+        footEl.style.height = `${Math.round(footerHeight)}px`;
+        const bar = document.querySelector('[class*="index_buySellPk__"]');
+        const barRect = bar?.getBoundingClientRect();
+        if (barRect) {
+          footEl.style.paddingTop = `${Math.max(0, Math.round(barRect.top - bid.bottom))}px`;
+          footEl.style.paddingBottom = `${Math.max(0, Math.round(bookRect.bottom - barRect.bottom))}px`;
+        }
+        const nativeRows = Math.max(1, Math.round(ask.height / ROW_H2));
+        perSide = Math.min(MAX_ROWS2, nativeRows);
+        return;
+      }
+      const fit = Math.max(1, Math.floor((height - HEADER_H2 - SUB_H2 - COLS_H2 - MID_H2 - FOOTER_H2) / (ROW_H2 * 2)));
+      perSide = Math.max(1, Math.min(MAX_ROWS2, fit));
+    };
+    const layout = () => {
+      if (stopped)
+        return;
+      if (!applyPane())
+        return;
+      updateRowCount();
+      render();
+    };
+    const syncPair = () => {
+      const pair = currentPair();
+      if (!pair) {
+        host.style.display = "none";
+        base = "";
+        quote = "";
+        resetFeed();
+        return;
+      }
+      if (pair.base === base && pair.quote === quote)
+        return;
+      base = pair.base;
+      quote = pair.quote;
+      resetFeed();
+      lastMid = 0;
+      connect(pair);
+      if (fallbackTimer)
+        clearTimeout(fallbackTimer);
+      fallbackTimer = setTimeout(startFallback, FALLBACK_DELAY_MS);
+      schedule();
+    };
+    panel.addEventListener("click", (event) => {
+      const target = event.target.closest("[data-act]");
+      if (!target)
+        return;
+      const action = target.dataset["act"];
+      if (action === "refresh") {
+        resetFeed();
+        if (base && quote)
+          connect({ base, quote });
+        if (fallbackTimer)
+          clearTimeout(fallbackTimer);
+        fallbackTimer = setTimeout(startFallback, FALLBACK_DELAY_MS);
+        loadRest();
+        schedule();
+      }
+    });
+    const mount = () => {
+      if (!document.body) {
+        requestAnimationFrame(mount);
+        return;
+      }
+      document.body.appendChild(host);
+      syncPair();
+      layout();
+      listeners3.add(onDepth);
+      window.addEventListener("resize", layout, { passive: true });
+      window.addEventListener("scroll", layout, { passive: true, capture: true });
+      layoutTimer = setInterval(layout, 800);
+      if (fallbackTimer)
+        clearTimeout(fallbackTimer);
+      fallbackTimer = setTimeout(startFallback, FALLBACK_DELAY_MS);
+      schedule();
+    };
+    mount();
+    return {
+      refresh: () => {
+        syncPair();
+        layout();
+        schedule();
+      },
+      destroy: () => {
+        stopped = true;
+        stoppedFeed = true;
+        listeners3.delete(onDepth);
+        window.removeEventListener("resize", layout);
+        window.removeEventListener("scroll", layout, { capture: true });
+        if (pollTimer)
+          clearInterval(pollTimer);
+        if (fallbackTimer)
+          clearTimeout(fallbackTimer);
+        if (layoutTimer)
+          clearInterval(layoutTimer);
+        closeSocket();
+        restorePaneStyles();
+        splitterStyle.remove();
+        host.remove();
+      },
+      describe: () => {
+        const depth = latest2 ?? restDepth2;
+        const rows = depth ? Math.min(depth.a.length, perSide) + Math.min(depth.b.length, perSide) : 0;
+        const sample = sellRows[Math.max(0, perSide - 1)]?.el.textContent?.trim().replace(/\s+/g, " ") ?? "";
+        return { adapter: "okx:converted-book", rows, sample: sample ? [sample] : [] };
+      }
+    };
+  }
+
   // src/lib/simple.ts
   var POS_KEY2 = "ui.simple.pos";
   var COLLAPSE_KEY2 = "ui.simple.collapsed";
   var FEE_TTL = 10 * 60 * 1000;
   var TICKER_MS = 15000;
-  var CSS2 = `
+  var CSS3 = `
 :host { all: initial; }
 .panel {
   position: fixed;
@@ -2372,7 +3286,7 @@ coin:
     host.id = "tradecat-simple-host";
     const shadow = host.attachShadow({ mode: "open" });
     const style = document.createElement("style");
-    style.textContent = CSS2;
+    style.textContent = CSS3;
     const panel = document.createElement("div");
     panel.className = "panel";
     panel.innerHTML = `
@@ -2596,7 +3510,7 @@ coin:
   var CACHE_TTL = 10 * 60 * 1000;
   var CACHE_PREFIX = "coininfo.v3";
   var cacheKey = (site, coin) => `${CACHE_PREFIX}.${site}.${coin}`;
-  var num2 = (value) => {
+  var num3 = (value) => {
     if (value === null || value === undefined || value === "")
       return null;
     const parsed = Number(value);
@@ -2643,10 +3557,10 @@ coin:
         withdraw: !asBool(raw?.is_withdraw_disabled, false),
         depositDelayed: false,
         withdrawDelayed: false,
-        fee: num2(raw?.withdraw_txfee ?? raw?.withdraw_fee),
-        feePercent: num2(raw?.withdraw_fee_percent ?? raw?.withdraw_percent),
-        minWithdraw: num2(raw?.withdraw_amount_mini ?? raw?.withdraw_min),
-        maxWithdraw: num2(raw?.withdraw_amount_maxi ?? raw?.withdraw_max)
+        fee: num3(raw?.withdraw_txfee ?? raw?.withdraw_fee),
+        feePercent: num3(raw?.withdraw_fee_percent ?? raw?.withdraw_percent),
+        minWithdraw: num3(raw?.withdraw_amount_mini ?? raw?.withdraw_min),
+        maxWithdraw: num3(raw?.withdraw_amount_maxi ?? raw?.withdraw_max)
       });
     }
     for (const raw of listOf(chainsRaw)) {
@@ -2663,8 +3577,8 @@ coin:
         withdrawDelayed: asBool(raw?.withdraw_delayed, false),
         fee: null,
         feePercent: null,
-        minWithdraw: num2(raw?.withdraw_amount_min ?? raw?.withdraw_min),
-        maxWithdraw: num2(raw?.withdraw_amount_max ?? raw?.withdraw_max)
+        minWithdraw: num3(raw?.withdraw_amount_min ?? raw?.withdraw_min),
+        maxWithdraw: num3(raw?.withdraw_amount_max ?? raw?.withdraw_max)
       });
     }
     return {
@@ -2705,10 +3619,10 @@ coin:
         withdraw: asBool(raw?.enableWithdraw ?? raw?.withdrawEnable ?? raw?.withdraw_enable, true),
         depositDelayed: asBool(raw?.depositDelayed ?? raw?.deposit_delayed, false),
         withdrawDelayed: asBool(raw?.withdrawDelayed ?? raw?.withdraw_delayed, false),
-        fee: num2(raw?.withdrawFee ?? raw?.withdraw_fee ?? raw?.fee),
-        feePercent: num2(raw?.withdrawFeePercent ?? raw?.withdrawPercent ?? raw?.withdraw_percent),
-        minWithdraw: num2(raw?.withdrawMin ?? raw?.withdraw_min ?? raw?.minWithdraw),
-        maxWithdraw: num2(raw?.withdrawMax ?? raw?.withdraw_max ?? raw?.maxWithdraw)
+        fee: num3(raw?.withdrawFee ?? raw?.withdraw_fee ?? raw?.fee),
+        feePercent: num3(raw?.withdrawFeePercent ?? raw?.withdrawPercent ?? raw?.withdraw_percent),
+        minWithdraw: num3(raw?.withdrawMin ?? raw?.withdraw_min ?? raw?.minWithdraw),
+        maxWithdraw: num3(raw?.withdrawMax ?? raw?.withdraw_max ?? raw?.maxWithdraw)
       });
     }
     return {
@@ -2716,7 +3630,7 @@ coin:
       deposit: coinsDeposit(chains, asBool(data?.enableDeposit, true)),
       withdraw: coinsWithdraw(chains, asBool(data?.enableWithdraw, true)),
       chains,
-      priceUsdt: num2(data?.currencyPrice ?? data?.currency_price),
+      priceUsdt: num3(data?.currencyPrice ?? data?.currency_price),
       source: "mexc:currency/v3",
       updatedAt: Date.now(),
       needsLogin: false
@@ -2749,10 +3663,10 @@ coin:
         withdraw: asBool(raw?.withdrawEnable ?? raw?.withdraw_enable, true),
         depositDelayed: asBool(raw?.depositDelayed ?? raw?.deposit_delayed, false),
         withdrawDelayed: asBool(raw?.withdrawDelayed ?? raw?.withdraw_delayed, false),
-        fee: num2(raw?.withdrawFee ?? raw?.withdraw_fee),
+        fee: num3(raw?.withdrawFee ?? raw?.withdraw_fee),
         feePercent: null,
-        minWithdraw: num2(raw?.withdrawMin ?? raw?.withdraw_min),
-        maxWithdraw: num2(raw?.withdrawMax ?? raw?.withdraw_max)
+        minWithdraw: num3(raw?.withdrawMin ?? raw?.withdraw_min),
+        maxWithdraw: num3(raw?.withdrawMax ?? raw?.withdraw_max)
       });
     }
     return {
@@ -2793,10 +3707,10 @@ coin:
         withdraw: asBool(raw?.isWithdrawEnabled ?? raw?.withdrawEnabled, true),
         depositDelayed: false,
         withdrawDelayed: false,
-        fee: num2(raw?.withdrawMinFee ?? raw?.withdrawalMinFee ?? raw?.withdrawFee),
+        fee: num3(raw?.withdrawMinFee ?? raw?.withdrawalMinFee ?? raw?.withdrawFee),
         feePercent: null,
-        minWithdraw: num2(raw?.withdrawMinSize ?? raw?.withdrawalMinSize),
-        maxWithdraw: num2(raw?.withdrawMaxSize ?? raw?.withdrawalMaxSize)
+        minWithdraw: num3(raw?.withdrawMinSize ?? raw?.withdrawalMinSize),
+        maxWithdraw: num3(raw?.withdrawMaxSize ?? raw?.withdrawalMaxSize)
       });
     }
     return {
@@ -2840,10 +3754,10 @@ coin:
         withdraw: asBool(raw?.chainWithdraw ?? raw?.withdrawEnable, true),
         depositDelayed: false,
         withdrawDelayed: false,
-        fee: num2(raw?.withdrawFee ?? raw?.withdraw_fee),
+        fee: num3(raw?.withdrawFee ?? raw?.withdraw_fee),
         feePercent: null,
-        minWithdraw: num2(raw?.withdrawMin ?? raw?.withdraw_min),
-        maxWithdraw: num2(raw?.withdrawMax ?? raw?.withdraw_max)
+        minWithdraw: num3(raw?.withdrawMin ?? raw?.withdraw_min),
+        maxWithdraw: num3(raw?.withdrawMax ?? raw?.withdraw_max)
       });
     }
     return {
@@ -2853,6 +3767,113 @@ coin:
       chains,
       priceUsdt: null,
       source: "bybit:coin-config",
+      updatedAt: Date.now(),
+      needsLogin: false
+    };
+  }
+  function okxInfoFrom(body, coin) {
+    const code = String(body?.code ?? "");
+    const message = String(body?.msg ?? body?.message ?? "");
+    if (code && code !== "0" || !Array.isArray(body?.data)) {
+      if (code === "50103" || /access-key|login|auth/i.test(message)) {
+        return {
+          coin,
+          deposit: true,
+          withdraw: true,
+          chains: [],
+          priceUsdt: null,
+          source: "okx:asset/currencies (login required)",
+          updatedAt: Date.now(),
+          needsLogin: true
+        };
+      }
+      return {
+        coin,
+        deposit: true,
+        withdraw: true,
+        chains: [],
+        priceUsdt: null,
+        source: "okx:asset/currencies (unavailable)",
+        updatedAt: Date.now(),
+        needsLogin: false,
+        error: message || "unexpected response"
+      };
+    }
+    const symbol = coin.toUpperCase();
+    const chains = [];
+    const seen = new Set;
+    for (const raw of listOf(body?.data)) {
+      if (raw?.ccy && String(raw.ccy).toUpperCase() !== symbol)
+        continue;
+      const name = String(raw?.chain ?? raw?.chainName ?? raw?.network ?? "").trim().toUpperCase();
+      if (!name || seen.has(name))
+        continue;
+      seen.add(name);
+      chains.push({
+        name,
+        deposit: asBool(raw?.canDep ?? raw?.depositEnable, true),
+        withdraw: asBool(raw?.canWd ?? raw?.withdrawEnable, true),
+        depositDelayed: false,
+        withdrawDelayed: false,
+        fee: num3(raw?.fee ?? raw?.withdrawFee),
+        feePercent: null,
+        minWithdraw: num3(raw?.minWd ?? raw?.withdrawMin),
+        maxWithdraw: num3(raw?.maxWd ?? raw?.withdrawMax)
+      });
+    }
+    return {
+      coin,
+      deposit: coinsDeposit(chains),
+      withdraw: coinsWithdraw(chains),
+      chains,
+      priceUsdt: null,
+      source: "okx:asset/currencies",
+      updatedAt: Date.now(),
+      needsLogin: false
+    };
+  }
+  function bitgetInfoFrom(body, coin) {
+    const code = String(body?.code ?? "");
+    if (code && code !== "00000" && code !== "0") {
+      return {
+        coin,
+        deposit: true,
+        withdraw: true,
+        chains: [],
+        priceUsdt: null,
+        source: "bitget:spot/public/coins (unavailable)",
+        updatedAt: Date.now(),
+        needsLogin: false,
+        error: String(body?.msg ?? body?.message ?? "unexpected response")
+      };
+    }
+    const symbol = coin.toUpperCase();
+    const rows = listOf(body?.data);
+    const entry = rows.find((row) => String(row?.coin ?? row?.currency ?? "").toUpperCase() === symbol) ?? rows[0];
+    const chains = [];
+    for (const raw of listOf(entry?.chains ?? entry?.networkList)) {
+      const name = String(raw?.chain ?? raw?.chainName ?? raw?.network ?? "").trim().toUpperCase();
+      if (!name)
+        continue;
+      chains.push({
+        name,
+        deposit: asBool(raw?.rechargeable ?? raw?.depositEnable, true),
+        withdraw: asBool(raw?.withdrawable ?? raw?.withdrawEnable, true),
+        depositDelayed: false,
+        withdrawDelayed: false,
+        fee: num3(raw?.withdrawFee ?? raw?.withdraw_fee),
+        feePercent: null,
+        minWithdraw: num3(raw?.minWithdrawAmount ?? raw?.minWithdraw ?? raw?.withdrawMin),
+        maxWithdraw: num3(raw?.maxWithdrawAmount ?? raw?.maxWithdraw ?? raw?.withdrawMax)
+      });
+    }
+    return {
+      coin,
+      deposit: coinsDeposit(chains, asBool(entry?.depositAllEnable, true)),
+      withdraw: coinsWithdraw(chains, asBool(entry?.withdrawAllEnable, true)),
+      chains,
+      priceUsdt: null,
+      source: "bitget:spot/public/coins",
       updatedAt: Date.now(),
       needsLogin: false
     };
@@ -2868,6 +3889,10 @@ coin:
   var kucoinTickerUrl = (coin) => `https://api.kucoin.com/api/v1/market/orderbook/level1?symbol=${encodeURIComponent(coin)}-USDT`;
   var bybitCoinUrl = (coin) => `https://api2.bybit.com/v3/private/cht/asset-common/coin-config?coin=${encodeURIComponent(coin)}`;
   var bybitTickerUrl = (coin) => `https://api.bybit.com/v5/market/tickers?category=spot&symbol=${encodeURIComponent(coin)}USDT`;
+  var okxCurrencyUrl = (coin) => `https://www.okx.com/api/v5/asset/currencies?ccy=${encodeURIComponent(coin)}`;
+  var okxTickerUrl = (coin) => `https://www.okx.com/api/v5/market/ticker?instId=${encodeURIComponent(coin)}-USDT`;
+  var bitgetCoinUrl = (coin) => `https://api.bitget.com/api/v2/spot/public/coins?coin=${encodeURIComponent(coin)}`;
+  var bitgetTickerUrl = (coin) => `https://api.bitget.com/api/v2/spot/market/tickers?symbol=${encodeURIComponent(coin)}USDT`;
   async function gateFeeBody(coin) {
     if (typeof fetch !== "function")
       throw new Error("fetch unavailable");
@@ -2908,7 +3933,7 @@ coin:
       const rows = await requestJson(gateTickerUrl(coin), 8000);
       const pair = `${coin.toUpperCase()}_USDT`;
       const row = Array.isArray(rows) ? rows.find((item) => String(item?.currency_pair).toUpperCase() === pair) : null;
-      return num2(row?.last);
+      return num3(row?.last);
     } catch {
       return null;
     }
@@ -2916,7 +3941,7 @@ coin:
   async function mexcPriceUsdt(coin) {
     try {
       const raw = await requestJson(mexcTickerUrl(coin), 8000);
-      return num2(raw?.price);
+      return num3(raw?.price);
     } catch {
       return null;
     }
@@ -2924,7 +3949,7 @@ coin:
   async function binancePriceUsdt(coin) {
     try {
       const raw = await requestJson(binanceTickerUrl(coin), 8000);
-      return num2(raw?.price);
+      return num3(raw?.price);
     } catch {
       return null;
     }
@@ -2932,7 +3957,7 @@ coin:
   async function kucoinPriceUsdt(coin) {
     try {
       const raw = await requestJson(kucoinTickerUrl(coin), 8000);
-      return num2(raw?.data?.price);
+      return num3(raw?.data?.price);
     } catch {
       return null;
     }
@@ -2940,7 +3965,23 @@ coin:
   async function bybitPriceUsdt(coin) {
     try {
       const raw = await requestJson(bybitTickerUrl(coin), 8000);
-      return num2(raw?.result?.list?.[0]?.lastPrice);
+      return num3(raw?.result?.list?.[0]?.lastPrice);
+    } catch {
+      return null;
+    }
+  }
+  async function okxPriceUsdt(coin) {
+    try {
+      const raw = await requestJson(okxTickerUrl(coin), 8000);
+      return num3(raw?.data?.[0]?.last);
+    } catch {
+      return null;
+    }
+  }
+  async function bitgetPriceUsdt(coin) {
+    try {
+      const raw = await requestJson(bitgetTickerUrl(coin), 8000);
+      return num3(raw?.data?.[0]?.lastPr);
     } catch {
       return null;
     }
@@ -3068,13 +4109,56 @@ coin:
       setStored(cacheKey(site, coin), info);
       return info;
     }
+    if (site === "okx") {
+      let body;
+      try {
+        body = await requestJson(okxCurrencyUrl(coin));
+      } catch (error) {
+        log("okx asset/currencies requires a session", error);
+        const info = {
+          coin,
+          deposit: true,
+          withdraw: true,
+          chains: [],
+          priceUsdt: await okxPriceUsdt(coin),
+          source: "okx:asset/currencies (login required)",
+          updatedAt: Date.now(),
+          needsLogin: true
+        };
+        setStored(cacheKey(site, coin), info);
+        return info;
+      }
+      const info = okxInfoFrom(body, coin);
+      if (!info.chains.length && !info.error && !info.needsLogin)
+        info.error = "Coin is not listed on OKX";
+      if (info.priceUsdt == null && !info.needsLogin)
+        info.priceUsdt = await okxPriceUsdt(coin);
+      setStored(cacheKey(site, coin), info);
+      return info;
+    }
+    if (site === "bitget") {
+      let body;
+      try {
+        body = await requestJson(bitgetCoinUrl(coin));
+      } catch (error) {
+        log("bitget spot/public/coins failed", error);
+        return unavailable(coin, "Bitget asset API unreachable");
+      }
+      const info = bitgetInfoFrom(body, coin);
+      if (!info.chains.length && !info.error)
+        info.error = "Coin is not listed on Bitget";
+      if (info.priceUsdt == null)
+        info.priceUsdt = await bitgetPriceUsdt(coin);
+      setStored(cacheKey(site, coin), info);
+      return info;
+    }
     return unavailable(coin, "Unsupported site");
   }
 
   // src/lib/panel.ts
   var POS_KEY3 = "ui.panel.pos";
   var COLLAPSE_KEY3 = "ui.panel.collapsed";
-  var CSS3 = `
+  var CSS4 = `
 :host { all: initial; }
 .panel {
   position: fixed;
@@ -3184,7 +4268,7 @@ coin:
     host.id = "tradecat-panel-host";
     const shadow = host.attachShadow({ mode: "open" });
     const style = document.createElement("style");
-    style.textContent = CSS3;
+    style.textContent = CSS4;
     const panel = document.createElement("div");
     panel.className = "panel";
     panel.innerHTML = `
@@ -3444,7 +4528,7 @@ coin:
   }
 
   // src/main.ts
-  function num3(key, fallback) {
+  function num4(key, fallback) {
     const raw = getStored(key, fallback);
     const value = Number(raw);
     return Number.isFinite(value) ? value : fallback;
@@ -3536,7 +4620,7 @@ coin:
     const site = detectSite();
     initRate();
     const simple = isSimpleSite(site) ? mountSimpleHud({ getConfig: () => ({ position: panelConfig().position }) }) : null;
-    const apiBook = usesApiBook(site) ? mountBybitBook() : null;
+    const apiBook = usesApiBook(site) ? site === "okx" ? mountOkxBook() : mountBybitBook() : null;
     const orderbook = simple || apiBook ? null : startOrderbook({ site, getRate: rateValue, getConfig: orderbookConfig });
     const describe = () => orderbook ? describeOrderbook(site) : simple ? simple.describe() : apiBook.describe();
     const rescan = () => {
@@ -3553,9 +4637,9 @@ coin:
     const panel = panelConfig().enabled && !simple ? mountPanel({ site, getConfig: panelConfig }) : null;
     onRateChange(rescan);
     getUsdtIdrRate({
-      ttlHours: num3("idr.ttlHours", 6),
+      ttlHours: num4("idr.ttlHours", 6),
       enableNetwork: bool("idr.enableNetworkRate", false),
-      fallbackRate: num3("idr.fallbackRate", 18000)
+      fallbackRate: num4("idr.fallbackRate", 18000)
     }).then((snapshot) => {
       log(`site=${site} rate=${snapshot.rate} (${snapshot.source})`);
     });

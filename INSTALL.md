@@ -64,7 +64,9 @@ or use the VSCode live-sync flow described in the [README](README.md#development
    <https://www.mexc.fm/exchange/BTC_USDT>,
    <https://www.binance.com/en/trade/BTC_USDT>,
    <https://www.kucoin.com/trade/BTC-USDT>,
-   <https://www.bybit.com/en/trade/spot/BTC/USDT> or
+   <https://www.bybit.com/en/trade/spot/BTC/USDT>,
+   <https://www.okx.com/trade-spot/btc-usdt>,
+   <https://www.bitget.com/spot/BTCUSDT> or
    <https://indodax.com/market/BTCIDR>.
 2. Refresh the page once (the scripts attach on load).
 3. You should see:
@@ -72,10 +74,11 @@ or use the VSCode live-sync flow described in the [README](README.md#development
    - the `Total (USDT)` column showing IDR volumes,
    - a small panel in the bottom-left: coin, **Deposit** / **Withdraw** status,
      the chain list, and two buttons.
-   - On **Bybit** the orderbook is drawn on a canvas, so a converted IDR
-     orderbook styled like the native panel appears between the chart and the
-     orderbook, fed by Bybit's own depth worker (Price/Qty/Total in IDR, depth
-     bars, mid price). Drag it anywhere; the dock button puts it back.
+   - On **Bybit** and **OKX** the orderbook is drawn on a canvas, so a
+     converted IDR orderbook styled like the native panel appears next to it
+     (Price/Qty/Total in IDR, depth bars, mid price). Bybit is fed by its own
+     depth worker; OKX uses its public `books` feed with a REST fallback. Drag
+     it anywhere; the dock button puts it back.
    - On **Indodax** there is only a compact panel with the withdrawal fee and
      the 1% margin (its prices are already rupiah).
 
@@ -126,9 +129,11 @@ gate uses `/api/web/v1/withdraw/depositwithdraw/getCoinsDepositWithdrawFee`
 (public, with `wallet/currency_chains` as a status-only fallback), MEXC uses
 `/api/platform/asset/api/asset/spot/currency/v3`, Binance uses
 `getNetworkCoinAll`, KuCoin uses `api/v3/currencies/COIN`, Bybit uses the
-session-backed `asset-common/coin-config`. **Log in on Bybit** to see fees;
-without a session the panel still shows the networks and their status. Indodax's
-fee needs a login on `/finance/<COIN>` (the panel tells you when it is missing).
+session-backed `asset-common/coin-config`, OKX uses the API-key/session-backed
+`/api/v5/asset/currencies`, and Bitget uses the public
+`api/v2/spot/public/coins`. **Log in on Bybit/OKX** to see fees; without a
+session the panel still shows the networks and their status. Indodax's fee needs
+a login on `/finance/<COIN>` (the panel tells you when it is missing).
 
 `TradeCat · USDT/IDR Rate Updater` runs as a ScriptCat crontab script
 (`@crontab */15 * * * *`) (every 15 minutes). It reads

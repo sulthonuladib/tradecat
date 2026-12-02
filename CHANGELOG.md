@@ -3,6 +3,137 @@
 Versions are the `@version` in the userscript metadata blocks. ScriptCat only
 offers an update when this number changes, so every released change bumps it.
 
+## 0.4.19
+
+- **OKX splitter lines no longer cut through the converted panel.** FlexLayout's
+  3px splitter bars kept their original positions after the chart/order-book
+  panes were narrowed and the book slid left, so stale lines crossed the order
+  book and converted panel. Their background is now transparent and only shows
+  while hovering/dragging a splitter, so resize hit areas remain but the idle
+  lines are gone.
+
+## 0.4.18
+
+- **Six decimals in the compact Quantity/Total columns.** Some red-side totals
+  differ by less than `0,0001 M`, so four decimals still made consecutive sell
+  totals look identical. Six decimals keep the running-total relationship
+  visible while staying compact; trailing zeros are trimmed, so ordinary values
+  remain short. Price stays full IDR.
+
+## 0.4.17
+
+- **Converted Quantity/Total now keep four decimals in compact units.** With
+  two decimals, totals in the `M` (miliar) range moved by less than `0,01 M`,
+  so consecutive red-side totals looked identical even though the per-row
+  quantity changed. Four decimals (`4,0800 M`, `1,2201 M`) expose the actual
+  cumulative changes, so Total still equals the running sum of the Quantity
+  column. Applies to both OKX and Bybit; other compact IDR callers keep the
+  existing two-decimal default.
+
+## 0.4.16
+
+- **Ask rows no longer skip the best levels.** The converter sliced at
+  `MAX_ROWS` (24) before reversing the ask list, then displayed only the visible
+  count (e.g. 8, 9 or 17). That dropped the best `24 - visible` asks from the
+  red side, shifted the rows and made their cumulative totals start from the
+  wrong level. The slice now uses the actual visible count (`perSide`), so the
+  bottom red row is the best ask again, and its total starts from that level.
+  Applies to both OKX and Bybit.
+- Gold Price/Total colours and the dynamic native geometry from 0.4.14/0.4.15
+  are unchanged.
+
+## 0.4.15
+
+- **Converted Total is now calculated per level, not by multiplying cumulative
+  base by the current price.** Each row accumulates `price × amount × USDT/IDR`
+  (the actual IDR value of that level), so ask totals decrease toward the mid
+  price and bid totals increase away from it, matching the native books. This
+  fixes the red/ask side on both OKX and Bybit.
+- The converted Price and Total columns remain the shared gold (`#ead05a`) in
+  both panels.
+
+## 0.4.14
+
+- **OKX panel geometry now follows the native canvas instead of fixed spacers.**
+  The ask/bid canvas tops, the mid-price gap and the footer gap are read from
+  the live OKX DOM, so a tall saved workspace (e.g. 17 levels per side) gets the
+  same row count, mid gap and bottom bar position as the native panel. Fixed
+  heights only remain as a fallback when the canvas is not ready.
+- Verified against the user's real OKX workspace (390px canvas sides, 17 rows)
+  and Bybit workspace (216px canvas sides, 9 rows): both converted panels line
+  up row for row with the native books.
+
+## 0.4.13
+
+- **Bybit converted book is now on the right of the native order book.** The
+  chart narrows, the native book grid item slides left, and the converted panel
+  takes the space between the native book and the trade form.
+- **Bybit rows now match the native canvas:** fixed 24px height, and the row
+  count comes from the native canvas side height (8 per side at the default
+  height). A fake B/S pressure bar fills the bottom gap, using the same
+  green/red bar geometry as the native footer.
+- **OKX panel now has the native bottom bar too.** The B/S pressure bar uses
+  OKX's bar colours and sits in the 46px gap below the bids, aligned with the
+  native bar. The 8-level/23px row alignment is unchanged.
+- Bybit/OKX converted price and total values use the shared gold colour.
+
+## 0.4.12
+
+- **OKX panel header now follows OKX, not Bybit.** The tab bar drops the orange
+  underline, uses OKX's 14px tab labels (`Converted IDR` / `Last trades`), and
+  the toolbar/column header rows copy OKX's spacing, muted `#909090` colour and
+  plain headings without a sort arrow. Row alignment is unchanged (8 levels per
+  side, 23px rows at the default height).
+
+## 0.4.11
+
+- **OKX converted book is now on the right of the native order book.** The
+  native book keeps its position as the anchor, the left column narrows, and the
+  native book slides left just enough to fit the converted pane between it and
+  the trade form.
+- **OKX rows now match the native canvas exactly.** The pane uses OKX's 23px
+  row height and reads the native canvas side height to show the same number of
+  levels per side (8 at the default height). The tab bar, column header and
+  mid-price row are sized so ask/bid rows line up one-for-one with the native
+  book.
+
+## 0.4.10
+
+- **OKX converted rows now use the same gold as the other exchanges** for the
+  IDR price and Total columns (`#ead05a`); Qty stays white and the mid-price
+  keeps its red/green direction colour.
+- **No more OKX overlap with a stacked Buy/Sell pane.** Saved workspaces can
+  place the Trade form below the chart in the same left column. The adapter now
+  narrows every FlexLayout pane left of the order book, not just the chart
+  tabset, so the TradeCat pane no longer covers the right side of that form.
+
+## 0.4.9
+
+- **OKX support, including its canvas orderbook.** OKX renders the spot book on
+  a stack of `<canvas>` layers, so `lib/okx.ts` subscribes to OKX's public
+  `books` WebSocket channel (snapshot + incremental updates), keeps the book in
+  memory and renders a converted IDR pane. The chart tab is narrowed and the
+  pane is inserted into OKX's FlexLayout between the chart and the native
+  orderbook, so it participates in the page layout instead of floating over the
+  chart. The pane uses the same 40px tab bar as the native OKX widgets, shows
+  ten levels per side, and follows layout/resize changes. The public
+  `/api/v5/market/books` endpoint is the fallback when the socket is blocked.
+- **Bitget support.** Bitget renders each level as a three-cell `<ul>`
+  (`price · amount · total`) with utility-class names, so the adapter finds the
+  rows structurally and falls back to the page-wide detector if the wrapper
+  changes. Verified live with 20 converted rows and full Total coverage.
+- Site detection, pair parsing (`/trade-spot/btc-usdt`, `/spot/BTCUSDT`),
+  deposit/withdraw URLs, userscript `@match`/`@connect` entries and the README /
+  INSTALL tables cover both exchanges.
+- Deposit/withdraw data: Bitget uses the public
+  `api/v2/spot/public/coins?coin=COIN` endpoint; OKX uses
+  `/api/v5/asset/currencies` and shows the login hint when the asset endpoint is
+  unavailable, while the orderbook keeps working.
+- `bun run live` understands Bitget's `<ul>` rows and treats a canvas/API book
+  (Bybit, OKX) as covered when its panel has visible rows.
+- Tests: OKX/Bitget coin parsers and site/pair/URL cases; new Bitget DOM
+  fixture; 73 unit + 109 DOM checks pass.
+
 ## 0.4.7
 
 - **Gate withdrawal fees are back.** gate retired the session gateway

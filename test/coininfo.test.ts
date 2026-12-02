@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { binanceInfoFrom, bybitInfoFrom, gateInfoFrom, kucoinInfoFrom, mexcInfoFrom } from '../src/lib/coininfo';
+import { binanceInfoFrom, bitgetInfoFrom, bybitInfoFrom, gateInfoFrom, kucoinInfoFrom, mexcInfoFrom, okxInfoFrom } from '../src/lib/coininfo';
 
 describe('gateInfoFrom', () => {
   const gateChains = [
@@ -356,6 +356,102 @@ describe('bybitInfoFrom', () => {
   test('reports the session requirement', () => {
     const info = bybitInfoFrom({ ret_code: 10007, ret_msg: 'User authentication failed.' }, 'BTC');
     expect(info.needsLogin).toBe(true);
+    expect(info.chains).toEqual([]);
+  });
+});
+
+
+describe('okxInfoFrom', () => {
+  test('reads ccy / chain / canDep / canWd / minWd / maxWd / fee', () => {
+    const info = okxInfoFrom(
+      {
+        code: '0',
+        data: [
+          { ccy: 'BTC', chain: 'BTC', canDep: true, canWd: true, minWd: '0.001', maxWd: '10', fee: '0.0001' },
+          { ccy: 'BTC', chain: 'BSC', canDep: '1', canWd: '0', minWd: '0.0005', fee: '', maxWd: '' },
+        ],
+      },
+      'BTC',
+    );
+    expect(info.needsLogin).toBe(false);
+    expect(info.deposit).toBe(true);
+    expect(info.withdraw).toBe(true);
+    expect(info.chains).toEqual([
+      {
+        name: 'BTC',
+        deposit: true,
+        withdraw: true,
+        depositDelayed: false,
+        withdrawDelayed: false,
+        fee: 0.0001,
+        feePercent: null,
+        minWithdraw: 0.001,
+        maxWithdraw: 10,
+      },
+      {
+        name: 'BSC',
+        deposit: true,
+        withdraw: false,
+        depositDelayed: false,
+        withdrawDelayed: false,
+        fee: null,
+        feePercent: null,
+        minWithdraw: 0.0005,
+        maxWithdraw: null,
+      },
+    ]);
+  });
+
+  test('reports the key/ session requirement instead of throwing', () => {
+    const info = okxInfoFrom({ code: '50103', msg: 'Request header OK-ACCESS-KEY can not be empty.' }, 'BTC');
+    expect(info.needsLogin).toBe(true);
+    expect(info.chains).toEqual([]);
+  });
+});
+
+describe('bitgetInfoFrom', () => {
+  test('reads chains with string rechargeable / withdrawable flags and fees', () => {
+    const info = bitgetInfoFrom(
+      {
+        code: '00000',
+        data: [
+          {
+            coin: 'BTC',
+            chains: [
+              {
+                chain: 'BTC',
+                rechargeable: 'true',
+                withdrawable: 'true',
+                withdrawFee: '0.00002',
+                minWithdrawAmount: '0.0005',
+              },
+              {
+                chain: 'LIGHTNING',
+                rechargeable: 'false',
+                withdrawable: 'false',
+                withdrawFee: '0.00001',
+                minWithdrawAmount: '0.00002',
+              },
+            ],
+          },
+        ],
+      },
+      'BTC',
+    );
+    expect(info.needsLogin).toBe(false);
+    expect(info.chains.map((chain) => chain.name)).toEqual(['BTC', 'LIGHTNING']);
+    expect(info.chains[0]).toMatchObject({
+      deposit: true,
+      withdraw: true,
+      fee: 0.00002,
+      minWithdraw: 0.0005,
+    });
+    expect(info.chains[1]).toMatchObject({ deposit: false, withdraw: false, fee: 0.00001 });
+  });
+
+  test('reports an API error instead of throwing', () => {
+    const info = bitgetInfoFrom({ code: '40004', msg: 'Invalid symbol' }, 'NOPE');
+    expect(info.error).toBe('Invalid symbol');
     expect(info.chains).toEqual([]);
   });
 });

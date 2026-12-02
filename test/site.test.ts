@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { currentPair, depositUrl, detectSite, isSimpleSite, usesApiBook } from '../src/lib/site';
+import { currentPair, depositUrl, detectSite, isSimpleSite, usesApiBook, withdrawUrl } from '../src/lib/site';
 
 describe('detectSite', () => {
   test('recognises every supported host, including subdomains', () => {
@@ -8,6 +8,8 @@ describe('detectSite', () => {
     expect(detectSite('www.binance.com')).toBe('binance');
     expect(detectSite('www.kucoin.com')).toBe('kucoin');
     expect(detectSite('www.bybit.com')).toBe('bybit');
+    expect(detectSite('www.okx.com')).toBe('okx');
+    expect(detectSite('www.bitget.com')).toBe('bitget');
     expect(detectSite('indodax.com')).toBe('indodax');
     expect(detectSite('example.com')).toBe('generic');
     // A lookalike host must not match.
@@ -18,6 +20,8 @@ describe('detectSite', () => {
     expect(isSimpleSite('indodax')).toBe(true);
     expect(isSimpleSite('kucoin')).toBe(false);
     expect(usesApiBook('bybit')).toBe(true);
+    expect(usesApiBook('okx')).toBe(true);
+    expect(usesApiBook('bitget')).toBe(false);
     expect(usesApiBook('binance')).toBe(false);
   });
 });
@@ -40,11 +44,36 @@ describe('depositUrl', () => {
   });
 });
 
+describe('deposit / withdraw URLs for OKX and Bitget', () => {
+  const location = new URL('https://www.okx.com/trade-spot/BTC-USDT');
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'location');
+  Object.defineProperty(globalThis, 'location', { configurable: true, value: location });
+  try {
+    expect(depositUrl('okx', 'BTC')).toBe('https://www.okx.com/balance/recharge');
+    expect(withdrawUrl('okx', 'BTC')).toBe('https://www.okx.com/balance/withdraw');
+    expect(depositUrl('bitget', 'BTC')).toBe('https://www.okx.com/asset/deposit');
+    expect(withdrawUrl('bitget', 'BTC')).toBe('https://www.okx.com/asset/withdraw');
+    location.hostname = 'www.bitget.com';
+    expect(depositUrl('bitget', 'BTC')).toBe('https://www.bitget.com/asset/deposit');
+    expect(withdrawUrl('bitget', 'BTC')).toBe('https://www.bitget.com/asset/withdraw');
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'location', original);
+    else Reflect.deleteProperty(globalThis, 'location');
+  }
+});
+
 describe('currentPair', () => {
   test('reads underscore and dash pairs', () => {
     expect(currentPair('/trade/BTC_USDT')).toEqual({ base: 'BTC', quote: 'USDT' });
     expect(currentPair('/trade/ETH-BTC')).toEqual({ base: 'ETH', quote: 'BTC' });
     expect(currentPair('/exchange/sol_usdt')).toEqual({ base: 'SOL', quote: 'USDT' });
+  });
+
+  test('reads OKX and Bitget spot pairs', () => {
+    expect(currentPair('/trade-spot/btc-usdt')).toEqual({ base: 'BTC', quote: 'USDT' });
+    expect(currentPair('/trade-margin/ETH-USDT')).toEqual({ base: 'ETH', quote: 'USDT' });
+    expect(currentPair('/spot/BTCUSDT')).toEqual({ base: 'BTC', quote: 'USDT' });
+    expect(currentPair('/en/spot/ETHUSDT')).toEqual({ base: 'ETH', quote: 'USDT' });
   });
 
   test('reads Bybit two-segment pairs', () => {

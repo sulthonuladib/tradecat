@@ -157,8 +157,22 @@ async function main() {
     expectContains(html, '>78,036.27<', 'market trades price untouched');
     expectContains(html, '>12:34:56<', 'market trades time untouched');
     expectContains(html, 'value="77700"', 'trade form inputs untouched');
-    expectMatch(html, /data-tc-align="4\/4:[01]"/, 'overlay badge is aligned with every row');
-    expectMatch(html, /data-tc-vol="4\/4:4"/, 'volume overlay covers every row and hides the exchange total');
+    expectCount(html, 'tc-idr-volume', 4, 'one volume overlay per orderbook row');
+    expectCount(html, 'data-tc-total="1"', 4, 'the exchange total is hidden under every volume overlay');
+  }
+
+  console.log('bitget.com live markup (three-cell <ul> rows, Tailwind utility classes)');
+  {
+    const html = await dumpDom(`/spot/BTCUSDT?fixture=bitget&rate=${RATE}&site=bitget`);
+    expectCount(html, 'tc-idr-price', 4, 'one badge per orderbook row');
+    expectContains(html, idr(60245.9), 'ask price 60,245.90 -> IDR');
+    expectContains(html, idr(60243.78), 'bid price 60,243.78 -> IDR');
+    expectContains(html, idr(3003.0171), 'total 3,003.0171 -> IDR');
+    expectContains(html, idr(1909.0299), 'total 1,909.0299 -> IDR');
+    expectContains(html, '>60,200.00<', 'market trades price untouched');
+    expectContains(html, '>12:34:56<', 'market trades time untouched');
+    expectCount(html, 'tc-idr-volume', 4, 'one volume overlay per orderbook row');
+    expectCount(html, 'data-tc-total="1"', 4, 'the exchange total is hidden under every volume overlay');
   }
 
   console.log('gate.com live markup (hashed classes, depth bars, 4 columns, tiny brace price)');

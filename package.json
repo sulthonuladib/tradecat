@@ -1,8 +1,8 @@
 {
   "name": "tradecat-idr",
-  "version": "0.4.7",
+  "version": "0.4.19",
   "private": true,
-  "description": "ScriptCat userscripts: IDR orderbook conversion + deposit/withdraw status for gate.com and mexc.fm",
+  "description": "ScriptCat userscripts: IDR orderbook conversion + deposit/withdraw status for gate.com, MEXC, Binance, KuCoin, Bybit, OKX and Bitget",
   "author": "sulthonuladib",
   "type": "module",
   "scripts": {

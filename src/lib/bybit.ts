@@ -8,10 +8,11 @@
  * captured before the page handler runs.
  *
  * The panel reproduces Bybit's own orderbook component as closely as possible:
- * the same 316px width, tab header with the orange underline, 24px rows, red
- * asks / green bids, depth bars and the mid-price row. It docks between the
- * chart and the native orderbook (the chart is narrowed to make room) and can
- * be dragged away like any other panel; a dock button puts it back.
+ * the same 316px width, tab header with the orange underline, 24px rows taking
+ * the row count from Bybit's canvas, gold IDR values, depth bars, the mid-price
+ * row and a B/S pressure bar at the bottom. It sits on the right of the native
+ * orderbook: the chart is narrowed and the native book slides left to make
+ * room. It can be dragged away and re-docked with its dock button.
  *
  * The hook has to be installed at `document-start`, before Bybit creates its
  * worker, which is why `installBybitDepthHook()` is called at the top of
@@ -42,7 +43,8 @@ const HEADER_H = 42;
 const SUB_H = 30;
 const COLS_H = 32;
 const MID_H = 40;
-const MIN_ROW_H = 24;
+const FOOTER_H = 44;
+const ROW_H = 24;
 const MAX_ROWS = 24;
 const POLL_FALLBACK_MS = 4000;
 const POLL_INTERVAL_MS = 3000;
@@ -51,6 +53,7 @@ const POS_KEY = 'ui.bybit.pos';
 
 const SELL_COLOR = '#f63649';
 const BUY_COLOR = '#06c167';
+const GOLD = '#ead05a';
 const ACCENT = '#ff9c2e';
 
 // --- depth interception --------------------------------------------------
@@ -123,7 +126,8 @@ const CSS = `
 }
 .panel[data-collapsed="true"] .sub,
 .panel[data-collapsed="true"] .cols,
-.panel[data-collapsed="true"] .rows { display: none; }
+.panel[data-collapsed="true"] .rows,
+.panel[data-collapsed="true"] .foot { display: none; }
 .head {
   display: flex; align-items: stretch; flex: none;
   height: ${HEADER_H}px; padding-left: 12px;
@@ -163,9 +167,9 @@ const CSS = `
 .cols span:nth-child(2), .cols span:nth-child(3) { text-align: right; }
 .cols .arrow { margin-left: 3px; font-size: 9px; }
 .rows { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }
-.sell, .buy { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.sell, .buy { display: flex; flex-direction: column; flex: 0 0 auto; }
 .row {
-  position: relative; flex: 1; min-height: ${MIN_ROW_H}px;
+  position: relative; flex: 0 0 ${ROW_H}px; min-height: ${ROW_H}px;
   display: grid; grid-template-columns: 118px 86px 88px; gap: 0;
   align-items: center; padding: 0 12px; overflow: hidden;
   font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap;
@@ -177,10 +181,11 @@ const CSS = `
 .row.sell .depth { background: rgba(239, 69, 74, 0.34); }
 .row.buy .depth { background: rgba(32, 178, 108, 0.34); }
 .row .v { position: relative; z-index: 1; overflow: hidden; text-overflow: ellipsis; }
-.row .v.price { color: ${SELL_COLOR}; }
-.row.buy .v.price { color: ${BUY_COLOR}; }
-.row .v.qty, .row .v.total { color: #ffffff; text-align: right; }
+.row .v.price { color: ${GOLD}; }
+.row .v.qty { color: #ffffff; text-align: right; }
+.row .v.total { color: ${GOLD}; text-align: right; }
 .mid {
+  box-sizing: border-box;
   display: flex; align-items: center; gap: 8px; flex: none;
   height: ${MID_H}px; padding: 0 12px;
   background: #101014;
@@ -198,6 +203,34 @@ const CSS = `
 .mid.up .cur { color: ${BUY_COLOR}; }
 .mid .approx { color: #6a6e73; font-size: 12px; }
 .mid .spacer { flex: 1; }
+.foot {
+  box-sizing: border-box; flex: none;
+  height: ${FOOTER_H}px; padding: 11px 12px 13px;
+  background: #101014;
+}
+.ratio {
+  position: relative; height: 20px;
+  display: flex; align-items: center;
+  overflow: hidden; background: #0b0b0d; border-radius: 2px;
+}
+.ratio .buy-bg, .ratio .sell-bg { position: absolute; top: 0; height: 100%; }
+.ratio .buy-bg {
+  left: 0; background: rgba(6, 193, 103, 0.20);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+}
+.ratio .sell-bg { right: 0; background: rgba(246, 54, 73, 0.20); }
+.ratio .side {
+  position: relative; z-index: 1;
+  display: flex; align-items: center; gap: 5px;
+  font-size: 11px; font-variant-numeric: tabular-nums;
+}
+.ratio .buy-side { padding-left: 8px; color: ${BUY_COLOR}; }
+.ratio .sell-side { margin-left: auto; padding-right: 8px; color: ${SELL_COLOR}; }
+.ratio .tag {
+  width: 14px; height: 14px; border: 1px solid currentColor; border-radius: 2px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 10px; line-height: 1;
+}
 `;
 
 interface ConvertedRow {
@@ -221,7 +254,7 @@ function num(value: unknown): number {
 }
 
 const currency = (value: number): string => formatIdr(value, { decimals: 2 });
-const compact = (value: number): string => formatIdr(value, { mode: 'compact' });
+const compact = (value: number): string => formatIdr(value, { mode: 'compact', compactDecimals: 6 });
 const plainUsdt = (value: number): string => {
   const fixed = Math.abs(value) >= 1;
   return value.toLocaleString('en-US', {
@@ -230,21 +263,30 @@ const plainUsdt = (value: number): string => {
   });
 };
 
+/** Bybit-style buy/sell pressure bar at the bottom of the book. */
+function ratioFromDepth(depth: Depth, perSide: number): number {
+  const bid = depth.b.slice(0, perSide).reduce((sum, [, qty]) => sum + num(qty), 0);
+  const ask = depth.a.slice(0, perSide).reduce((sum, [, qty]) => sum + num(qty), 0);
+  const total = bid + ask;
+  if (!(total > 0)) return 50;
+  return Math.max(1, Math.min(99, Math.round((bid / total) * 100)));
+}
+
 /** asks are reversed (best ask sits at the bottom, next to the mid price). */
-function convertSide(levels: Level[], rate: number, side: 'sell' | 'buy'): ConvertedRow[] {
-  const top = levels.slice(0, MAX_ROWS);
+function convertSide(levels: Level[], rate: number, side: 'sell' | 'buy', limit: number): ConvertedRow[] {
+  const top = levels.slice(0, Math.max(1, limit));
   let cumulative = 0;
   const rows = top.map(([priceRaw, qtyRaw]) => {
     const price = num(priceRaw);
     const qty = num(qtyRaw);
-    cumulative += qty;
     const priceIdr = price * rate;
-    const totalIdr = cumulative * priceIdr;
+    const levelIdr = qty * priceIdr;
+    cumulative += levelIdr;
     return {
       price: currency(priceIdr),
-      qty: compact(qty * priceIdr),
-      total: compact(totalIdr),
-      raw: totalIdr,
+      qty: compact(levelIdr),
+      total: compact(cumulative),
+      raw: cumulative,
     };
   });
   let max = 0;
@@ -287,6 +329,13 @@ export function mountBybitBook(): BybitBookHandle {
       <div class="sell"></div>
       <div class="mid down"><span class="arrow"></span><span class="cur">—</span><span class="approx"></span><span class="spacer"></span></div>
       <div class="buy"></div>
+    </div>
+    <div class="foot">
+      <div class="ratio">
+        <div class="buy-bg"></div><div class="sell-bg"></div>
+        <div class="side buy-side"><span class="tag">B</span><span class="buy-pct">50%</span></div>
+        <div class="side sell-side"><span class="sell-pct">50%</span><span class="tag">S</span></div>
+      </div>
     </div>`;
 
   shadow.append(style, panel);
@@ -300,6 +349,10 @@ export function mountBybitBook(): BybitBookHandle {
   const midEl = $<HTMLElement>('.mid');
   const curEl = $<HTMLElement>('.mid .cur');
   const approxEl = $<HTMLElement>('.mid .approx');
+  const buyBgEl = $<HTMLElement>('.ratio .buy-bg');
+  const sellBgEl = $<HTMLElement>('.ratio .sell-bg');
+  const buyPctEl = $<HTMLElement>('.ratio .buy-pct');
+  const sellPctEl = $<HTMLElement>('.ratio .sell-pct');
 
   const sellRows = Array.from({ length: MAX_ROWS }, () => makeRow('sell'));
   const buyRows = Array.from({ length: MAX_ROWS }, () => makeRow('buy'));
@@ -348,6 +401,14 @@ export function mountBybitBook(): BybitBookHandle {
     });
   };
 
+  const setRatio = (buyPct: number): void => {
+    const sellPct = 100 - buyPct;
+    buyBgEl.style.width = `${buyPct}%`;
+    sellBgEl.style.width = `${sellPct}%`;
+    buyPctEl.textContent = `${buyPct}%`;
+    sellPctEl.textContent = `${sellPct}%`;
+  };
+
   /** The native mid-price row, so the converted panel matches its direction. */
   const nativePrice = (): { value: number; up: boolean } | null => {
     const el = document.querySelector<HTMLElement>('#orderBookArea .new-price .price');
@@ -372,13 +433,15 @@ export function mountBybitBook(): BybitBookHandle {
       for (const row of [...sellRows, ...buyRows]) row.el.style.display = 'none';
       curEl.textContent = '—';
       approxEl.textContent = '';
+      setRatio(50);
       return;
     }
 
-    const sell = convertSide(depth.a, rate, 'sell');
-    const buy = convertSide(depth.b, rate, 'buy');
+    const sell = convertSide(depth.a, rate, 'sell', perSide);
+    const buy = convertSide(depth.b, rate, 'buy', perSide);
     writeSide(sellRows, sell);
     writeSide(buyRows, buy);
+    setRatio(ratioFromDepth(depth, perSide));
 
     const native = nativePrice();
     const bestAsk = num(depth.a[0]?.[0]);
@@ -437,7 +500,7 @@ export function mountBybitBook(): BybitBookHandle {
     pollTimer = setInterval(() => void loadRest(), POLL_INTERVAL_MS);
   };
 
-  // --- layout: chart | converted book | native orderbook -----------------
+  // --- layout: chart | native orderbook | converted book -----------------
 
   const gridItemOf = (selector: string): HTMLElement | null => {
     const inner = document.querySelector<HTMLElement>(selector);
@@ -463,7 +526,20 @@ export function mountBybitBook(): BybitBookHandle {
     if (chart.style.width !== target) chart.style.width = target;
   };
 
-  /** Dock between the chart and the native book; shrink the chart to fit. */
+  let bookTransform: string | null = null;
+
+  const translateOf = (el: HTMLElement): { x: number; y: number } | null => {
+    const match = /translate\(\s*(-?[\d.]+)px\s*,\s*(-?[\d.]+)px\s*\)/.exec(el.style.transform);
+    if (!match) return null;
+    return { x: Number(match[1]), y: Number(match[2]) };
+  };
+
+  const restoreBookPosition = (): void => {
+    const book = gridItemOf('#orderBookArea');
+    if (book && bookTransform !== null) book.style.transform = bookTransform;
+  };
+
+  /** Dock the converted book right of the native one; shrink the chart to fit. */
   const dock = (): boolean => {
     const chart = gridItemOf('#sfeKlineArea');
     const book = gridItemOf('#orderBookArea');
@@ -473,22 +549,38 @@ export function mountBybitBook(): BybitBookHandle {
     const bookRect = book.getBoundingClientRect();
     if (bookRect.width < 100 || bookRect.height < 100) return false;
 
-    const left = bookRect.left - PANEL_WIDTH - GAP;
-    const chartWidth = left - chartRect.left - GAP;
+    const trade = document.querySelector<HTMLElement>('#sfeExchangeMainRight');
+    const rightLimit = trade?.getBoundingClientRect().left ?? window.innerWidth - 4;
+    const available = rightLimit - chartRect.left;
+    const panelWidth = Math.min(PANEL_WIDTH, available - 300 - bookRect.width - GAP * 3);
+    const chartWidth = available - bookRect.width - panelWidth - GAP * 3;
 
-    if (chartWidth >= 300) {
+    if (panelWidth >= 240 && chartWidth >= 300) {
+      if (bookTransform === null) bookTransform = book.style.transform;
+      const parent = book.parentElement;
+      const parentLeft = parent?.getBoundingClientRect().left ?? 0;
+      const current = translateOf(book);
+      const targetLeft = chartRect.left + chartWidth + GAP;
+      const x = targetLeft - parentLeft;
+      const y = current?.y ?? 4;
       setChartWidth(chartWidth);
-      place(left, bookRect.top, PANEL_WIDTH, bookRect.height);
+      book.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+      place(targetLeft + bookRect.width + GAP, bookRect.top, panelWidth, bookRect.height);
       return true;
     }
 
-    // Not enough room for three columns: keep the chart usable and sit to the
-    // right of the book, or float at the bottom-right on narrow windows.
-    setChartWidth(bookRect.left - chartRect.left - GAP);
-    if (bookRect.right + GAP + PANEL_WIDTH <= window.innerWidth - 4) {
-      place(bookRect.right + GAP, bookRect.top, PANEL_WIDTH, bookRect.height);
+    // Not enough room for chart + book + converted book: keep the old fallback
+    // (panel left of the book, or a floating panel on very narrow windows).
+    restoreBookPosition();
+    const restored = book.getBoundingClientRect();
+    const left = restored.left - PANEL_WIDTH - GAP;
+    const fallbackChartWidth = left - chartRect.left - GAP;
+    if (fallbackChartWidth >= 300) {
+      setChartWidth(fallbackChartWidth);
+      place(left, restored.top, PANEL_WIDTH, restored.height);
       return true;
     }
+    setChartWidth(restored.left - chartRect.left - GAP);
     place(
       window.innerWidth - PANEL_WIDTH - 14,
       Math.max(8, window.innerHeight - 460),
@@ -498,8 +590,9 @@ export function mountBybitBook(): BybitBookHandle {
     return true;
   };
 
-  /** Panel dragged away: give the chart its original width back. */
+  /** Panel dragged away: give the native grid its original position back. */
   const undockChart = (): void => {
+    restoreBookPosition();
     const chart = gridItemOf('#sfeKlineArea');
     const book = gridItemOf('#orderBookArea');
     if (!chart || !book) return;
@@ -515,8 +608,13 @@ export function mountBybitBook(): BybitBookHandle {
       perSide = 0;
       return;
     }
-    const available = height - HEADER_H - SUB_H - COLS_H - MID_H;
-    perSide = Math.max(5, Math.min(MAX_ROWS, Math.floor(available / 2 / MIN_ROW_H)));
+    // The native canvas side height tells us how many 24px rows Bybit draws.
+    // Use that count so the converted book aligns one-for-one.
+    const canvas = document.querySelector<HTMLCanvasElement>('#orderBookArea canvas');
+    const canvasHeight = canvas?.getBoundingClientRect().height ?? 0;
+    const nativeRows = canvasHeight > 0 ? Math.max(1, Math.round(canvasHeight / ROW_H)) : MAX_ROWS;
+    const fit = Math.max(1, Math.floor((height - HEADER_H - SUB_H - COLS_H - MID_H - FOOTER_H) / (ROW_H * 2)));
+    perSide = Math.max(1, Math.min(MAX_ROWS, nativeRows, fit));
   };
 
   const layout = (): void => {
@@ -664,6 +762,7 @@ export function mountBybitBook(): BybitBookHandle {
       if (pollTimer) clearInterval(pollTimer);
       if (fallbackTimer) clearTimeout(fallbackTimer);
       if (layoutTimer) clearInterval(layoutTimer);
+      undockChart();
       host.remove();
     },
     describe: () => {

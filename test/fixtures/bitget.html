@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>bitget.com spot orderbook markup</title>
+<script>
+  (function () {
+    var params = new URLSearchParams(location.search);
+    var rate = params.get('rate');
+    if (rate) {
+      try {
+        localStorage.setItem('tradecat:idr.rate', JSON.stringify(Number(rate)));
+        localStorage.setItem('tradecat:idr.updatedAt', JSON.stringify(Date.now()));
+        localStorage.setItem('tradecat:idr.source', JSON.stringify('fixture'));
+      } catch (e) {}
+    }
+    window.__TRADECAT_SITE__ = params.get('site') || 'bitget';
+  })();
+</script>
+<style>
+  body { background: #121212; color: #f2f4f6; font: 12px/20px ui-sans-serif, sans-serif; }
+  .book { width: 298px; }
+  .head, .row { display: flex; justify-content: space-between; align-items: center; width: 266px; margin: 0 16px; }
+  .head { color: #8b949e; }
+  .row { height: 20px; position: relative; }
+  .row li, .head li { list-style: none; margin: 0; padding: 0; font-size: 12px; }
+  .row li:first-child, .head li:first-child { width: 30%; text-align: left; }
+  .row li:nth-child(2), .head li:nth-child(2) { width: 35%; text-align: right; margin-right: 8px; }
+  .row li:last-child, .head li:last-child { width: 35%; text-align: right; }
+  .sell li:first-child { color: #f6465d; }
+  .buy li:first-child { color: #0ecb81; }
+  table { border-collapse: collapse; width: 260px; margin-top: 16px; }
+  th, td { text-align: right; padding: 1px 6px; }
+  th { color: #8b949e; font-weight: 400; font-size: 11px; }
+</style>
+</head>
+<body>
+<div class="book">
+  <div>Order book</div>
+  <ul class="head">
+    <li>Price (USDT)</li><li>Quantity (BTC)</li><li>Total (USDT)</li>
+  </ul>
+  <div class="flex flex-col">
+    <div class="row sell"><ul style="display:contents"><li>60,245.90</li><li>0.049846</li><li>3,003.0171</li></ul></div>
+    <div class="row sell"><ul style="display:contents"><li>60,244.58</li><li>0.105620</li><li>6,363.0325</li></ul></div>
+    <div class="row buy"><ul style="display:contents"><li>60,244.57</li><li>0.031688</li><li>1,909.0299</li></ul></div>
+    <div class="row buy"><ul style="display:contents"><li>60,243.78</li><li>0.000200</li><li>12.0487</li></ul></div>
+  </div>
+</div>
+
+<!-- Market trades: price / amount / time, must stay untouched. -->
+<table class="trades">
+  <thead><tr><th>Price (USDT)</th><th>Amount (BTC)</th><th>Time</th></tr></thead>
+  <tbody>
+    <tr><td>60,200.00</td><td>0.0043</td><td>12:34:56</td></tr>
+    <tr><td>60,199.00</td><td>0.0021</td><td>12:34:55</td></tr>
+  </tbody>
+</table>
+
+<script src="/dist/tradecat-idr.user.js"></script>
+</body>
+</html>

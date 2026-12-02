@@ -54,7 +54,7 @@ const REPORT = `(() => {
   const apiRows = bookHost && bookHost.shadowRoot
     ? [...bookHost.shadowRoot.querySelectorAll('.row')].filter((row) => row.style.display !== 'none' && row.getBoundingClientRect().height > 0).length
     : 0;
-  const rows = apiRows ? [] : [...document.querySelectorAll('[class*="depth-list-item"], [class*="orderbookItem"], [class*="orderbook"] [class*="row-content"], [class*="ReactVirtualized__Grid__innerScrollContainer"] > div')];
+  const rows = apiRows ? [] : [...document.querySelectorAll('[class*="depth-list-item"], [class*="orderbookItem"], [class*="orderbook"] [class*="row-content"], [class*="ReactVirtualized__Grid__innerScrollContainer"] > div, ul[class*="justify-between" i]')];
   const badges = [...document.querySelectorAll('.tc-idr-price')].filter((b) => b.isConnected);
   const volumes = [...document.querySelectorAll('.tc-idr-volume')].filter((b) => b.isConnected && b.getBoundingClientRect().width > 0);
   let covered = 0, stale = 0, unconverted = 0, maxDy = 0, volumeRows = 0, hiddenTotals = 0;
@@ -323,7 +323,9 @@ for (const url of urls) {
       if (report.eval !== undefined) console.log(`  eval: ${JSON.stringify(report.eval)}`);
       if (report.screenshot) console.log(`  screenshot: ${report.screenshot}`);
     }
-    if (report.rows === 0 || report.covered === 0) failed = true;
+    // Canvas sites (Bybit/OKX) render their rows in #tradecat-book-host, so
+    // only require DOM coverage when there is no API book.
+    if (report.rows === 0 || (report.apiRows === 0 && report.covered === 0)) failed = true;
   } catch (error) {
     failed = true;
     console.error(`\n${url}\n  FAILED: ${error instanceof Error ? error.message : String(error)}`);
