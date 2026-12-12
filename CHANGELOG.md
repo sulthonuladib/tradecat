@@ -3,6 +3,37 @@
 Versions are the `@version` in the userscript metadata blocks. ScriptCat only
 offers an update when this number changes, so every released change bumps it.
 
+## 0.5.0
+
+- **Per-exchange installs.** `bun run build` now emits the full script, one
+  script per exchange, and the rate updater (11 files). Each per-exchange file is
+  a real code split: it imports only that exchange's DOM adapter or canvas hook,
+  its coin-info provider, and the shared engine. Per-site bundles are roughly
+  46–69 kB instead of the full 188 kB.
+- **Generated metadata.** `src/lib/exchanges/manifest.ts` is the single source
+  for ids, labels, filenames, `@match`, `@connect` and descriptions;
+  `build.ts` generates every metadata block from the manifest plus
+  `package.json`. The hand-edited `@version`/`@match` files are gone, and
+  `bun run bump` only edits `package.json`.
+- **GitHub Releases instead of committed `dist/`.** All 11 scripts are attached
+  to a `v*` release by `.github/workflows/release.yml`. `@updateURL` and
+  `@downloadURL` use
+  `https://github.com/sulthonuladib/tradecat/releases/latest/download/<file>`.
+  Existing 0.4.x installs need a one-time manual reinstall because their old
+  updater pointed at `raw.githubusercontent.com/.../main/dist/`.
+- **Docs site.** Astro Starlight + MDX under `site/`, with install, rate updater,
+  configuration, troubleshooting, development and one page per exchange.
+  Deployed to <https://sulthonuladib.github.io/tradecat/>.
+- **Rate updater is mandatory in the docs.** The panel and canvas status show
+  **install rate updater** when the rate is still the constant fallback.
+- **Bitget Trusted Types fix.** Panel and canvas markup use a Trusted Types
+  helper that tries allowed policy names (`default`, `dompurify`, `html`), so
+  Bitget no longer throws when the panel is created.
+- **`check-dist` gate.** CI now verifies all filenames, versions, release URLs,
+  `@match`/`@connect` sets, required grants, cross-exchange leakage and a bundle
+  size guard. CI runs `bun test` (all test files) instead of three hard-coded
+  ones.
+
 ## 0.4.23
 
 - **LBank spot support.** LBank draws its book on two `<canvas>` elements, so

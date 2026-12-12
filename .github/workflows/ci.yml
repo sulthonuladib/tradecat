@@ -12,12 +12,16 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
       - name: Build userscripts
         run: bun run build
-      - name: Unit tests
-        run: bun test test/format.test.ts test/coininfo.test.ts test/site.test.ts
+      - name: Verify dist and per-exchange split
+        run: bun run check:dist
       - name: Typecheck
-        run: bunx tsc --noEmit
+        run: bun run check
+      - name: Unit tests
+        run: bun test
       # ubuntu-latest routes `chromium-browser` to a snap that cannot reach the
       # store on CI runners, so install Chrome for Testing directly instead.
       - name: Install Chrome (for DOM tests)
@@ -29,3 +33,23 @@ jobs:
         run: bun run test/dom.test.mjs
         env:
           CHROME: ${{ steps.setup-chrome.outputs.chrome-path }}
+      - name: Upload userscripts
+        uses: actions/upload-artifact@v4
+        with:
+          name: tradecat-userscripts
+          path: dist/*.user.js
+          if-no-files-found: error
+
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install docs dependencies
+        working-directory: site
+        run: bun install --frozen-lockfile
+      - name: Build docs
+        working-directory: site
+        run: bun run build

@@ -1,0 +1,36 @@
+---
+title: Exchanges
+description: Supported exchanges, their install links, and how TradeCat reads each orderbook.
+---
+
+Every exchange has its own installable script. Each one is a real code split:
+only that exchange's adapter, canvas hook, coin provider and the shared engine
+are bundled.
+
+| Exchange | Mode | Install |
+| --- | --- | --- |
+| [Gate](/tradecat/exchanges/gate/) | DOM overlay | [script](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-gate.user.js) |
+| [MEXC](/tradecat/exchanges/mexc/) | DOM overlay | [script](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-mexc.user.js) |
+| [Binance](/tradecat/exchanges/binance/) | DOM overlay | [script](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-binance.user.js) |
+| [KuCoin](/tradecat/exchanges/kucoin/) | DOM overlay | [script](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-kucoin.user.js) |
+| [Bybit](/tradecat/exchanges/bybit/) | canvas twin | [script](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-bybit.user.js) |
+| [OKX](/tradecat/exchanges/okx/) | canvas twin | [script](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-okx.user.js) |
+| [Bitget](/tradecat/exchanges/bitget/) | DOM overlay | [script](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-bitget.user.js) |
+| [LBank](/tradecat/exchanges/lbank/) | canvas twin | [script](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-lbank.user.js) |
+| [Indodax](/tradecat/exchanges/indodax/) | simple HUD | [script](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-indodax.user.js) |
+
+## Modes
+
+- **DOM overlay** — the exchange paints rows in HTML; TradeCat locates price,
+  amount and total cells and draws IDR badges over them. The exchange's own
+  cells stay untouched underneath.
+- **Canvas twin** — the orderbook is drawn on `<canvas>`, so there are no cells
+  to anchor to. TradeCat hooks the exchange's own depth worker or WebSocket feed
+  and renders a converted panel beside the native book.
+- **Simple HUD** — used only by Indodax, whose prices are already in rupiah. It
+  shows the withdrawal fee in rupiah and the 1% break-even margin instead.
+
+## The full script
+
+Prefer one install? The [full script](/tradecat/install/) contains every exchange and
+detects the host at runtime. Do not install it alongside a per-exchange script.

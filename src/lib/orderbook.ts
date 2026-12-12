@@ -27,9 +27,8 @@
  */
 import { INJECTED, PRICE_IDR, siteText } from './dom';
 import { refreshRow, type OrderRow } from './detect';
-import { adapterFor, type ExchangeAdapter } from './exchanges';
+import type { ExchangeAdapter } from './exchanges/types';
 import { formatIdr, parseNumber, type IdrMode } from './format';
-import type { SiteId } from './site';
 
 export interface OrderbookConfig {
   showPrice: boolean;
@@ -46,8 +45,10 @@ export interface OrderbookConfig {
 }
 
 export interface OrderbookHandle {
+  refresh(): void;
   rescan(): void;
   stop(): void;
+  describe(): { adapter: string; rows: number; sample: string[] };
 }
 
 const COLOR_RE = /^(#[0-9a-f]{3,8}|[a-z]{3,24}|rgba?\([\d.,%\s/]+\)|hsla?\([\d.,%\s/]+\))$/i;
@@ -719,13 +720,10 @@ function applyOverlays(
 // --- lifecycle -----------------------------------------------------------
 
 /** Debug helper: what the engine currently sees. */
-export function describeOrderbook(site?: SiteId): {
-  adapter: string;
-  rows: number;
-  sample: string[];
-} {
-  const adapter: ExchangeAdapter = adapterFor(site);
-  const rows = adapter.locate(document) ?? [];
+function describeRows(
+  adapter: ExchangeAdapter,
+  rows: OrderRow[],
+): { adapter: string; rows: number; sample: string[] } {
   return {
     adapter: adapter.id,
     rows: rows.length,
@@ -739,11 +737,11 @@ export function describeOrderbook(site?: SiteId): {
 }
 
 export function startOrderbook(options: {
-  site?: SiteId;
+  adapter: ExchangeAdapter;
   getRate: () => number;
   getConfig: () => OrderbookConfig;
 }): OrderbookHandle {
-  const adapter = adapterFor(options.site);
+  const adapter = options.adapter;
   let rows: OrderRow[] | null = null;
   let locatedAt = 0;
   let observer: MutationObserver | null = null;
@@ -825,12 +823,16 @@ export function startOrderbook(options: {
     start();
   }
 
+  const rescan = (): void => {
+    rows = null;
+    locatedAt = 0;
+    schedule(0);
+  };
+
   return {
-    rescan: () => {
-      rows = null;
-      locatedAt = 0;
-      schedule(0);
-    },
+    describe: () => describeRows(adapter, rows ?? []),
+    refresh: rescan,
+    rescan,
     stop: () => {
       stopped = true;
       if (debounce) clearTimeout(debounce);

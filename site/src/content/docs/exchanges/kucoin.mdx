@@ -1,0 +1,36 @@
+---
+title: KuCoin
+description: IDR prices, totals and deposit/withdraw fees on KuCoin spot.
+---
+
+import Shot from '../../../components/Shot.astro';
+
+[**Install the KuCoin script**](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-kucoin.user.js)
+
+<Shot src="/screenshots/kucoin.png" alt="KuCoin spot orderbook with IDR prices, converted totals and the TradeCat panel" caption="KuCoin spot: IDR prices and converted totals over the native orderbook." />
+
+## How it works
+
+KuCoin's Total column is the cumulative base amount rather than price × amount,
+so the generic structural test rejects it. The adapter maps the first three
+numeric cells by position and derives the total value from price × amount, then
+draws the IDR overlay over that cell.
+
+## Fees and status
+
+The asset panel uses KuCoin's public currency endpoint:
+
+```
+GET /api/v3/currencies/COIN
+```
+
+It returns per-chain deposit/withdraw flags, withdrawal fee and minimum, plus
+the chain list. The fee conversion uses the public level-1 ticker.
+
+## Notes
+
+- Matches `/trade/` and locale-prefixed trade pages.
+- The deposit button points at `/assets/coin`; KuCoin's `/assets/deposit` route
+  returns Not Found.
+- If KuCoin changes the orderbook column order, the adapter falls back to a
+  structural scan.

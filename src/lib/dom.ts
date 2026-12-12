@@ -129,3 +129,53 @@ export function cellOf(leaf: HTMLElement, row: HTMLElement): HTMLElement {
   while (node.parentElement && node.parentElement !== row) node = node.parentElement;
   return node;
 }
+
+/**
+ * Set markup without tripping Trusted Types (Bitget enforces it).
+ *
+ * A page with `require-trusted-types-for 'script'` rejects a plain
+ * `element.innerHTML = html`. Prefer a named policy, then a plain assignment
+ * when no policy is enforced, and finally adopt the parsed nodes so a strict
+ * CSP that blocks the policy name still works.
+ */
+let htmlPolicy: { createHTML(input: string): unknown } | null | undefined;
+
+// A strict CSP can allow only a few policy names. `default` and `dompurify`
+// are the common allowlist entries; try ours first, then the likely allowed
+// ones, and cache the first that works.
+const POLICY_NAMES = ['tradecat', 'default', 'dompurify', 'html'];
+
+function trustedPolicy(): { createHTML(input: string): unknown } | null {
+  if (htmlPolicy !== undefined) return htmlPolicy;
+  const tt = (globalThis as any).trustedTypes;
+  if (!tt || typeof tt.createPolicy !== 'function') {
+    htmlPolicy = null;
+    return null;
+  }
+  for (const name of POLICY_NAMES) {
+    try {
+      const created = tt.createPolicy(name, { createHTML: (input: string) => input });
+      htmlPolicy = created;
+      return created;
+    } catch {
+      /* disallowed name or already created; try the next */
+    }
+  }
+  htmlPolicy = null;
+  return null;
+}
+
+export function setHtml(el: Element, html: string): void {
+  const policy = trustedPolicy();
+  if (policy) {
+    (el as any).innerHTML = policy.createHTML(html);
+    return;
+  }
+
+  try {
+    (el as any).innerHTML = html;
+  } catch {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    el.replaceChildren(...Array.from(doc.body.childNodes));
+  }
+}

@@ -1,0 +1,59 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Check tag matches package.json
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          version="$(bun -e "console.log(JSON.parse(await Bun.file('package.json').text()).version)")"
+          if [ "$tag" != "$version" ]; then
+            echo "tag $tag does not match package.json version $version" >&2
+            exit 1
+          fi
+
+      - name: Build all userscripts
+        run: bun run build
+
+      - name: Verify metadata and split
+        run: bun run check:dist
+
+      - name: Typecheck
+        run: bun run check
+
+      - name: Unit tests
+        run: bun test
+
+      - name: Install Chrome (for DOM tests)
+        uses: browser-actions/setup-chrome@v1
+        id: setup-chrome
+        with:
+          chrome-version: stable
+
+      - name: DOM tests
+        run: bun run test/dom.test.mjs
+        env:
+          CHROME: ${{ steps.setup-chrome.outputs.chrome-path }}
+
+      - name: Publish release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.user.js
+          fail_on_unmatched_files: true
+          generate_release_notes: true

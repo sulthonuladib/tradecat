@@ -1,0 +1,38 @@
+---
+title: Indodax
+description: A compact fee and 1% margin readout for Indodax, whose prices are already in rupiah.
+---
+
+import Shot from '../../../components/Shot.astro';
+
+[**Install the Indodax script**](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-indodax.user.js)
+
+<Shot src="/screenshots/indodax.png" alt="Indodax market page with the TradeCat fee and margin HUD" caption="Indodax: the simple HUD shows the withdrawal fee and the 1% break-even margin." />
+
+## Why it is different
+
+Indodax quotes BTC/IDR directly, so converting its prices to rupiah would just
+repeat them. What is hard to see is the real cost of a trade:
+
+- the **withdrawal fee** for the coin, in coin units and rupiah,
+- the **1% mark-up / break-even margin** you need just to get back to even.
+
+TradeCat therefore runs in **simple mode**: no orderbook overlay, no deposit
+panel, just a compact HUD.
+
+## Where the numbers come from
+
+- Withdrawal fee and network: the logged-in `/finance/<COIN>` page, the same
+  place the reference script read them (`#withdraw_fee_value`,
+  `#withdraw_network`).
+- Price and lowest ask: the public ticker
+  `https://indodax.com/api/ticker/<pair>`.
+- USDT → IDR rate: the shared rate updater, like every other exchange.
+
+## Notes
+
+- Matches `/market/BTCIDR` and `/trade/BTCIDR` pages.
+- The fee readout needs a logged-in Indodax session; the ticker and margin do
+  not.
+- The simple HUD is draggable and remembers its position.
+- Do not install the Indodax script and the full script together.

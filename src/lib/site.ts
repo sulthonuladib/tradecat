@@ -25,8 +25,15 @@ const FORCED: ReadonlyArray<SiteId> = [
 ];
 
 export function detectSite(host: string = location.hostname): SiteId {
+  // Tests and the live-check harness force a site at runtime.
   const forced = (globalThis as any).__TRADECAT_SITE__ as SiteId | undefined;
   if (forced && FORCED.includes(forced)) return forced;
+
+  // Per-exchange bundles bake their site in at build time, so a mirror or a
+  // local fixture resolves to the same exchange without relying on @match.
+  const baked = typeof __TRADECAT_TARGET_SITE__ === 'string' ? __TRADECAT_TARGET_SITE__ : '';
+  if (baked && FORCED.includes(baked as SiteId)) return baked as SiteId;
+
   if (/(^|\.)gate\.(com|io)$/.test(host)) return 'gate';
   if (/(^|\.)mexc\.(com|fm)$/.test(host)) return 'mexc';
   if (/(^|\.)binance\.com$/.test(host)) return 'binance';

@@ -1,0 +1,56 @@
+---
+title: TradeCat
+description: IDR orderbook conversion and deposit/withdraw status for nine crypto exchanges.
+template: splash
+hero:
+  tagline: See every crypto price in rupiah, right beside the exchange's own orderbook.
+  actions:
+    - text: Install TradeCat
+      link: /tradecat/install/
+      icon: right-arrow
+      variant: primary
+    - text: How the rate updater works
+      link: /tradecat/rate-updater/
+      icon: open-book
+---
+
+import Shot from '../../components/Shot.astro';
+
+TradeCat is a set of ScriptCat userscripts that adds **Indonesian rupiah** to spot
+orderbooks. It does not replace the exchange UI: it reads the rows the exchange
+already paints and draws the converted value beside them.
+
+- **IDR price** next to every bid and ask.
+- **IDR total** in place of the USDT total (or beside it, depending on the site).
+- **Deposit / withdraw panel** with per-chain status, limits and withdrawal fees
+  in coin and rupiah.
+- **Canvas twins** for Bybit, OKX and LBank, fed by the exchange's own depth
+  feed and aligned with the native panel.
+- **Indodax** gets a compact fee + 1% margin readout instead, because its
+  prices are already in rupiah.
+
+<Shot src="/screenshots/gate.png" alt="Gate spot orderbook with IDR prices and the TradeCat deposit/withdraw panel" caption="Gate spot: IDR beside every price, converted totals, and the deposit/withdraw panel." />
+
+## One rate, two kinds of script
+
+The **rate updater** is mandatory. It refreshes USDT → IDR every 15 minutes and
+writes the rate into shared storage. The orderbook scripts only read it.
+
+Then pick **one** install shape:
+
+| Shape | Use it when |
+| --- | --- |
+| **Full script** | You trade on more than one exchange, or you want one script to manage. |
+| **Per-exchange script** | You only use one exchange and want the smallest, most scoped install. |
+
+Each per-exchange script is a real code split: it contains only that exchange's
+adapter, canvas hook and coin provider. The full script is the only build that
+contains every exchange.
+
+:::caution
+Install **either** the full script **or** one per-exchange script. Installing
+both on the same browser gives you duplicate panels and duplicate orderbook
+decorations.
+:::
+
+Ready? [Install TradeCat →](/tradecat/install/)

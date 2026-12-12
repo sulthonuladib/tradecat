@@ -14,6 +14,13 @@ import { getStored, setStored, requestJson, log } from './store';
 
 export const DEFAULT_USDT_IDR = 18000;
 
+/** Shown when no updater has written a rate yet. */
+export const DOCS_URL = 'https://sulthonuladib.github.io/tradecat/rate-updater/';
+
+export function rateIsFallback(): boolean {
+  return snapshot.source === 'constant' || !snapshot.updatedAt;
+}
+
 export const KEY_RATE = 'idr.rate';
 export const KEY_UPDATED_AT = 'idr.updatedAt';
 export const KEY_SOURCE = 'idr.source';

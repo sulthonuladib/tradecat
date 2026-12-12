@@ -1,0 +1,36 @@
+---
+title: Binance
+description: IDR prices, totals and deposit/withdraw fees on Binance spot.
+---
+
+import Shot from '../../../components/Shot.astro';
+
+[**Install the Binance script**](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-binance.user.js)
+
+<Shot src="/screenshots/binance.png" alt="Binance spot orderbook with IDR prices, converted totals and the TradeCat panel" caption="Binance spot: IDR beside every level, with the Amount/Cumulative mode followed." />
+
+## How it works
+
+Binance's orderbook uses HTML rows split across ask and bid containers. The
+adapter scans both containers, merges the rows, and maps the price, amount and
+total cells. It follows Binance's **Amount / Cumulative** toggle: in cumulative
+mode the total already includes deeper levels, and TradeCat converts that value
+instead of recomputing it.
+
+## Fees and status
+
+The asset panel reads Binance's public all-coins payload:
+
+```
+GET /bapi/capital/v1/public/capital/getNetworkCoinAll
+```
+
+It returns every coin in one response, so the script keeps a ten-minute cache
+instead of downloading it for every pair. The payload includes per-network
+deposit/withdraw flags, withdrawal fees and min/max limits.
+
+## Notes
+
+- Matches `/trade/` and locale-prefixed `/en/trade/` pages.
+- The fee conversion uses `api.binance.com` for the coin's USDT price.
+- If the coin is not listed, the panel says so instead of showing a blank.

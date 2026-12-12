@@ -1,0 +1,68 @@
+---
+title: Rate updater
+description: Why the USDT → IDR updater is mandatory, how it writes the shared rate, and what happens without it.
+---
+
+[**Install the rate updater**](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-rate-updater.user.js)
+
+The orderbook scripts do not fetch the USDT → IDR rate themselves by default.
+A separate, tiny script owns that job so every exchange tab sees the same number
+and the rate is refreshed even when no trade page is open.
+
+## What it does
+
+- Runs on ScriptCat's background + crontab scheduler: `*/15 * * * *`.
+- Tries **Indodax USDT/IDR** first, then **CoinGecko tether/IDR**.
+- Writes three keys into shared GM storage (`@storageName tradecat`):
+  - `idr.rate` — the number, e.g. `18085`
+  - `idr.updatedAt` — epoch milliseconds
+  - `idr.source` — `indodax`, `coingecko`, or `manual`
+- Mirrors the same values to `localStorage` under `tradecat:idr.*`, so the
+  DevTools console and non-GM pages can set a rate too.
+
+The orderbook scripts read those keys, refresh their in-memory snapshot every
+30 seconds, and re-render when the number changes.
+
+## Why it is mandatory
+
+Without a fresh rate, `currentRate()` returns `{ rate: idr.fallbackRate,
+updatedAt: 0, source: 'constant' }`. The orderbook still works, but the panel
+shows **install rate updater** and every converted number is based on the
+constant. That is fine for a quick look and wrong for actual trading.
+
+## Manual fallback
+
+If you do not want the updater script, you can set the rate yourself:
+
+1. Open the page console.
+2. Run `TradeCat.setRate(18085)`.
+
+That writes `idr.rate`, `idr.updatedAt`, and `idr.source = 'manual'`. It is not
+refreshed automatically.
+
+## Letting the orderbook fetch the rate
+
+The `idr.enableNetworkRate` setting is off by default. Turning it on makes the
+orderbook script try the same sources itself. This is a fallback for people who
+cannot run background/crontab scripts; the updater is still the recommended
+setup because it keeps one shared value for all tabs.
+
+## Storage key contract
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `idr.rate` | number | IDR per 1 USDT |
+| `idr.updatedAt` | number | epoch ms of the last write |
+| `idr.source` | string | `indodax`, `coingecko`, `manual`, or `constant` |
+
+`@storageName tradecat` is what makes these keys shared between the updater and
+every orderbook script. Keep it unchanged if you edit the metadata.
+
+## Troubleshooting
+
+- **No gold rate in the panel footer**: the updater has not written a rate yet.
+  Open the updater script in ScriptCat and run it once.
+- **Rate is stale**: check the crontab entry in the updater's metadata
+  (`@crontab */15 * * * *`) and ScriptCat's background permissions.
+- **Rate is wrong**: remember that Indodax is tried first; CoinGecko is only a
+  fallback. Use `TradeCat.setRate()` to override.

@@ -6,9 +6,10 @@
  */
 import { getStored, setStored } from './store';
 import { depositUrl, withdrawUrl, currentPair, type SiteId } from './site';
-import { getCoinInfo, type ChainInfo, type CoinInfo } from './coininfo';
-import { currentRate } from './rate';
+import type { ChainInfo, CoinInfo } from './coininfo/common';
+import { currentRate, DOCS_URL, rateIsFallback } from './rate';
 import { formatIdr } from './format';
+import { setHtml } from './dom';
 
 export interface PanelConfig {
   enabled: boolean;
@@ -98,6 +99,7 @@ const CSS = `
 .btn.primary:hover { background: #2f81f7; }
 .foot { font-size: 10px; color: #6e7681; display: flex; gap: 6px; align-items: center; }
 .foot .rate { margin-left: auto; font-size: 12px; font-weight: 600; color: #ead05a; white-space: nowrap; }
+.foot a.rate { text-decoration: underline; cursor: pointer; }
 .foot .retry { all: unset; cursor: pointer; color: #58a6ff; }
 `;
 
@@ -129,7 +131,11 @@ function timeAgo(timestamp: number): string {
   return `${Math.round(seconds / 86400)}d ago`;
 }
 
-export function mountPanel(options: { site: SiteId; getConfig: () => PanelConfig }): PanelHandle {
+export function mountPanel(options: {
+  site: SiteId;
+  getConfig: () => PanelConfig;
+  getCoinInfo: (site: SiteId, coin: string, force?: boolean) => Promise<CoinInfo>;
+}): PanelHandle {
   const host = document.createElement('div');
   host.id = 'tradecat-panel-host';
   const shadow = host.attachShadow({ mode: 'open' });
@@ -139,7 +145,7 @@ export function mountPanel(options: { site: SiteId; getConfig: () => PanelConfig
 
   const panel = document.createElement('div');
   panel.className = 'panel';
-  panel.innerHTML = `
+  setHtml(panel, `
     <div class="head">
       <span class="coin">—</span>
       <span class="quote"></span>
@@ -158,7 +164,7 @@ export function mountPanel(options: { site: SiteId; getConfig: () => PanelConfig
         <button class="btn" data-act="withdraw">Withdraw</button>
       </div>
       <div class="foot"></div>
-    </div>`;
+    </div>`);
 
   shadow.append(style, panel);
 
@@ -224,7 +230,7 @@ export function mountPanel(options: { site: SiteId; getConfig: () => PanelConfig
       setChip(depChip, null);
       setChip(wdChip, null);
       chainsEl.textContent = '';
-      footEl.innerHTML = '';
+      footEl.replaceChildren();
       const message = document.createElement('span');
       message.textContent = info?.error ? `${info.error} · ` : 'no coin info · ';
       const retry = document.createElement('button');
@@ -304,7 +310,18 @@ export function mountPanel(options: { site: SiteId; getConfig: () => PanelConfig
     ago.textContent = timeAgo(info.updatedAt);
     footEl.append(ago);
 
-    if (rate.rate) {
+    if (rateIsFallback()) {
+      // No updater has written a rate yet: make that visible instead of
+      // silently using the constant fallback.
+      const hint = document.createElement('a');
+      hint.className = 'rate';
+      hint.href = DOCS_URL;
+      hint.target = '_blank';
+      hint.rel = 'noreferrer';
+      hint.textContent = 'install rate updater';
+      hint.title = `Using the fallback rate (${formatIdr(rate.rate, { mode: 'full', prefix: 'Rp. ' })}). Open the setup guide.`;
+      footEl.append(hint);
+    } else if (rate.rate) {
       const rateEl = document.createElement('span');
       rateEl.className = 'rate';
       rateEl.textContent = `1 USDT = ${formatIdr(rate.rate, { mode: 'full', prefix: 'Rp. ' })}`;
@@ -319,7 +336,7 @@ export function mountPanel(options: { site: SiteId; getConfig: () => PanelConfig
     loading = true;
     render();
     try {
-      info = await getCoinInfo(options.site, coin, force);
+      info = await options.getCoinInfo(options.site, coin, force);
     } finally {
       loading = false;
       render();

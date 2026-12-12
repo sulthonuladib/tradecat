@@ -1,0 +1,52 @@
+---
+title: Configuration
+description: Every TradeCat setting, its default, and what it changes.
+---
+
+All settings are ScriptCat **UserConfig** entries. Open the script in the
+ScriptCat dashboard, then **Settings**, or use the **TradeCat: open settings**
+menu command.
+
+## IDR conversion
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `idr.fallbackRate` | `18000` | used only when no cached rate exists |
+| `idr.priceFormat` | `full` | `full` = `1.407.000.000`, `compact` = `1,41 M` |
+| `idr.volumeFormat` | `full` | `full`, `compact`, or `auto` (compact when long) |
+| `idr.prefix` | empty | set to `Rp` for `Rp1.407.000.000` |
+| `idr.priceColor` | `#ead05a` | IDR price colour; empty = inherit the row's red/green |
+| `idr.volumeColor` | `#ead05a` | converted Total colour; empty = inherit |
+| `idr.fit` | `true` | switch to compact (`1,44 M`) instead of clipping |
+| `idr.showPrice` | `true` | show IDR next to the price |
+| `idr.convertTotal` | `true` | replace the USDT total with IDR volume |
+| `idr.ttlHours` | `6` | how long a cached rate counts as fresh |
+| `idr.enableNetworkRate` | `false` | let the orderbook fetch the rate itself |
+
+## Deposit / withdraw panel
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `coin.panel` | `true` | show the deposit/withdraw panel |
+| `coin.showChains` | `true` | list chains with `D✓ W✓` flags |
+| `coin.position` | `bottom-left` | panel anchor; it is draggable too |
+
+## Console helpers
+
+```js
+TradeCat.describe();   // adapter name, row count, sample rows
+TradeCat.rescan();     // re-locate the orderbook now
+TradeCat.rate();       // current USDT → IDR rate
+TradeCat.setRate(18085); // write a manual rate to shared storage
+```
+
+## Format examples
+
+| Value | `full` | `compact` |
+| --- | --- | --- |
+| 1,407,000,000 | `1.407.000.000` | `1,41 M` |
+| 18,500 | `18.500` | `18,50 rb` |
+| 0.000000123 | `0,000000123` | `0,000000123` |
+
+`auto` uses `full` when it fits and `compact` when the number would be clipped.
+The full value always stays in the cell's `title` tooltip.

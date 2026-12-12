@@ -1,8 +1,8 @@
 {
   "name": "tradecat-idr",
-  "version": "0.4.23",
+  "version": "0.5.0",
   "private": true,
-  "description": "ScriptCat userscripts: IDR orderbook conversion + deposit/withdraw status for gate.com, MEXC, Binance, KuCoin, Bybit, OKX, Bitget and LBank",
+  "description": "ScriptCat userscripts: IDR orderbook conversion + deposit/withdraw status for Gate, MEXC, Binance, KuCoin, Bybit, OKX, Bitget, LBank and Indodax. Full or per-exchange builds, published as GitHub Releases.",
   "author": "sulthonuladib",
   "type": "module",
   "scripts": {
@@ -12,8 +12,11 @@
     "test": "bun test && bun run test:dom",
     "test:dom": "bun run test/dom.test.mjs",
     "check": "tsc -p tsconfig.json && tsc -p tsconfig.tools.json",
+    "check:dist": "bun run scripts/check-dist.ts",
     "check:watch": "tsc -p tsconfig.json --watch",
-    "live": "bun run scripts/live-check.mjs"
+    "live": "bun run scripts/live-check.mjs",
+    "docs": "cd site && bun run build",
+    "docs:dev": "cd site && bun run dev"
   },
   "devDependencies": {
     "@types/bun": "^1.4.4",

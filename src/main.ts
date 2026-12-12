@@ -1,16 +1,17 @@
 /**
  * TradeCat entry point.
+ *
+ * The entry file chooses a `SiteRuntime`: the full script supplies a runtime
+ * that imports every exchange, a per-exchange bundle supplies only its own
+ * adapter / canvas hook / coin provider. The shared engine here never imports
+ * an exchange directly, so Bun can leave the other exchanges out.
  */
-import { detectSite, isSimpleSite, usesApiBook } from './lib/site';
 import { getStored, log } from './lib/store';
 import { initRate, getUsdtIdrRate, onRateChange, rateValue, saveRate, syncRateFromStorage } from './lib/rate';
-import { startOrderbook, describeOrderbook, type OrderbookConfig } from './lib/orderbook';
-import { installBybitDepthHook, mountBybitBook } from './lib/bybit';
-import { mountOkxBook } from './lib/okx';
-import { installLbankDepthHook, mountLbankBook } from './lib/lbank';
-import { mountSimpleHud } from './lib/simple';
+import type { OrderbookConfig } from './lib/orderbook';
 import { mountPanel, type PanelConfig } from './lib/panel';
 import type { IdrMode } from './lib/format';
+import type { BookHandle, DebugInfo, SiteRuntime } from './lib/runtime';
 
 function num(key: string, fallback: number): number {
   const raw = getStored<unknown>(key, fallback);
@@ -113,33 +114,31 @@ function registerMenu(handlers: {
   });
 }
 
-async function boot(): Promise<void> {
-  const site = detectSite();
+export function run(runtime: SiteRuntime): void {
+  const site = runtime.site();
+
+  // Bybit and LBank feed their canvas books through a Worker; the setter has to
+  // be wrapped before the page creates it, so this cannot wait for
+  // DOMContentLoaded.
+  runtime.installEarlyHook?.();
+
   initRate();
 
-  // Indodax is rupiah already: only the fee and the 1% margin are useful there.
-  // Bybit and OKX draw their books on a canvas, so the engine gets nothing to
-  // anchor to and a feed-backed converted panel takes over instead.
-  const simple = isSimpleSite(site)
-    ? mountSimpleHud({ getConfig: () => ({ position: panelConfig().position }) })
-    : null;
-  const apiBook = usesApiBook(site)
-    ? site === 'okx'
-      ? mountOkxBook()
-      : site === 'lbank'
-        ? mountLbankBook({ getConfig: orderbookConfig })
-        : mountBybitBook()
-    : null;
-  const orderbook = simple || apiBook
-    ? null
-    : startOrderbook({ site, getRate: rateValue, getConfig: orderbookConfig });
+  const book: BookHandle | null = runtime.mountBook({
+    getRate: rateValue,
+    getConfig: orderbookConfig,
+    getSimpleConfig: () => ({ position: panelConfig().position }),
+  });
 
-  const describe = () =>
-    orderbook ? describeOrderbook(site) : simple ? simple.describe() : apiBook!.describe();
+  const panel =
+    runtime.showPanel() && runtime.getCoinInfo && panelConfig().enabled
+      ? mountPanel({ site, getConfig: panelConfig, getCoinInfo: runtime.getCoinInfo })
+      : null;
+
+  const describe = (): DebugInfo =>
+    book?.describe() ?? { adapter: site, rows: 0, sample: [] };
   const rescan = (): void => {
-    orderbook?.rescan();
-    apiBook?.refresh();
-    simple?.refresh();
+    book?.refresh();
   };
 
   // Small debug/automation surface, also handy from the DevTools console.
@@ -149,8 +148,6 @@ async function boot(): Promise<void> {
     rate: () => rateValue(),
     setRate: (value: number) => saveRate(value, 'manual'),
   };
-
-  const panel = panelConfig().enabled && !simple ? mountPanel({ site, getConfig: panelConfig }) : null;
 
   onRateChange(rescan);
 
@@ -191,17 +188,4 @@ async function boot(): Promise<void> {
       }
     },
   });
-}
-
-// Bybit and LBank feed their canvas books through a Worker; the setter has to
-// be wrapped before the page creates it, so this cannot wait for
-// DOMContentLoaded.
-const earlySite = detectSite();
-if (earlySite === 'bybit') installBybitDepthHook();
-if (earlySite === 'lbank') installLbankDepthHook();
-
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => void boot(), { once: true });
-} else {
-  void boot();
 }

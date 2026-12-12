@@ -1,0 +1,38 @@
+---
+title: MEXC
+description: IDR prices, totals and deposit/withdraw fees on mexc.com and mexc.fm spot.
+---
+
+import Shot from '../../../components/Shot.astro';
+
+[**Install the MEXC script**](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-mexc.user.js)
+
+<Shot src="/screenshots/mexc.png" alt="MEXC spot orderbook with IDR prices, converted totals and the TradeCat panel" caption="MEXC spot: IDR prices and totals over a virtualised orderbook list." />
+
+## How it works
+
+MEXC uses a virtualised orderbook list that re-renders on every tick. TradeCat
+locates the row elements (`orderbookItem`-style rows when available, structural
+scan otherwise), keeps mapped rows while they remain connected, and redraws the
+overlay from live geometry. The exchange text is never edited in place, so a
+MEXC tick does not flash USDT back into the Total column.
+
+## Fees and status
+
+The asset panel uses MEXC's same-origin web endpoint:
+
+```
+GET /api/platform/asset/api/asset/spot/currency/v3?currency=COIN
+```
+
+It returns `data.chains[]` with deposit/withdraw flags, withdrawal fee and
+minimum, plus `currencyPrice`. Some accounts and regions answer with a login
+requirement; the panel then shows **Log in to load network fees** and keeps the
+orderbook working.
+
+## Notes
+
+- Matches `mexc.com` and `mexc.fm` exchange pages.
+- The price and total overlays are separate layers, so the exchange can update
+  the underlying cells as often as it wants.
+- MEXC's market-trades table is explicitly excluded from conversion.

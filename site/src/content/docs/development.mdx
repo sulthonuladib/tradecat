@@ -1,0 +1,106 @@
+---
+title: Development
+description: Build, test, release and add an exchange to TradeCat.
+---
+
+## Commands
+
+```bash
+bun install
+bun run build        # all 11 userscripts into dist/
+bun run check        # tsc for src/, build.ts and scripts/
+bun run check:dist   # metadata, filenames, per-exchange split and size
+bun test             # unit tests
+bun run test:dom     # headless Chromium DOM fixtures
+bun run live         # live host checks
+```
+
+The docs site lives in `site/`:
+
+```bash
+cd site
+bun install
+bun run dev      # local preview
+bun run build    # static site into site/dist/
+```
+
+## Build shape
+
+`src/lib/exchanges/manifest.ts` is the single source for exchanges: id, label,
+output filename, `@match`, `@connect`, features and description. `build.ts`
+generates metadata from that manifest plus `package.json`, so there is no
+hand-edited `@version` or `@match` block.
+
+```text
+src/entries/full.ts        -> dist/tradecat-idr.user.js
+src/entries/gate.ts        -> dist/tradecat-idr-gate.user.js
+...                        -> one entry per exchange
+src/rate-updater.ts        -> dist/tradecat-rate-updater.user.js
+```
+
+Every build passes `__TRADECAT_TARGET_SITE__` through Bun's `define`.
+`detectSite()` checks that constant after the test override, so a per-exchange
+bundle resolves to its exchange even on a mirror or fixture.
+
+## Real code split
+
+The full runtime (`src/lib/targets/full.ts`) is the only module that imports
+every exchange. A per-exchange runtime imports:
+
+- its DOM adapter (`src/lib/exchanges/<site>.ts`), **or**
+- its canvas hook (`bybit.ts`, `okx.ts`, `lbank.ts`), **or**
+- the simple HUD for Indodax,
+- its coin provider (`src/lib/coininfo/<site>.ts`),
+- and the shared engine.
+
+`main.ts` only knows the `SiteRuntime` contract. That is what keeps the other
+exchanges out of the bundle. `check:dist` fails if a per-site file contains
+another exchange's host or grows past the full-bundle size guard.
+
+## Adding an exchange
+
+1. Add the id to `SiteId` and the host regex in `src/lib/site.ts`.
+2. Add a `SiteDefinition` to `src/lib/exchanges/manifest.ts`.
+3. Add a DOM adapter in `src/lib/exchanges/` or a canvas module, plus its
+   provider in `src/lib/coininfo/`.
+4. Add `src/lib/targets/<site>.ts` and `src/entries/<site>.ts`.
+5. Add tests/fixtures; run `bun run build`, `bun run check:dist`, `bun test`,
+   `bun run test:dom`.
+6. Add the docs page and install link.
+
+## Release
+
+`dist/` is not committed. Releases are built and attached by
+`.github/workflows/release.yml` on a `v*` tag.
+
+```bash
+bun run bump 0.5.0      # package.json only; rebuilds dist/
+bun run build
+bun run check:dist
+git add package.json CHANGELOG.md ...
+git commit -m "Release 0.5.0"
+git tag v0.5.0
+git push origin main --tags
+```
+
+The workflow checks that the tag matches `package.json`, builds and tests all
+11 scripts, and uploads them as release assets with stable filenames. The
+`@updateURL` / `@downloadURL` fields point at
+`releases/latest/download/<asset>`.
+
+## Screenshots
+
+Screenshots are captured from a real browser at a 1920×1080 viewport, one image
+per exchange, showing the trading page as it opens. They are stored in
+`site/public/screenshots/<site>.png` and rendered by
+`site/src/components/Shot.astro`, which prepends the configured base path.
+
+Do not capture account balances, order history or other personal data. Use a
+logged-out page where possible; log in only when the exchange hides fees behind
+a session, and crop or avoid personal areas.
+
+## Docs deployment
+
+`.github/workflows/docs.yml` builds `site/` and deploys it to GitHub Pages.
+The project site is served from `/tradecat`, matching `base` in
+`site/astro.config.mjs`.

@@ -1,0 +1,81 @@
+---
+title: Install
+description: Install the rate updater first, then choose the full TradeCat script or one per-exchange script.
+---
+
+TradeCat runs in [ScriptCat](https://docs.scriptcat.org/), a userscript manager
+for Chrome, Edge, Firefox and other Chromium browsers.
+
+## Step 1 — install the rate updater (mandatory)
+
+[**TradeCat · USDT/IDR Rate Updater**](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-rate-updater.user.js)
+
+Click the link, accept the ScriptCat install screen, then let it run. It uses
+ScriptCat's background + crontab support to refresh the rate every 15 minutes.
+Without it, every orderbook falls back to the constant `idr.fallbackRate`
+(default `18000`) and shows an **install rate updater** hint.
+
+Read [Rate updater](/tradecat/rate-updater/) for the storage keys, sources and manual
+fallback.
+
+## Step 2 — choose one script
+
+### Option A: full script
+
+[**TradeCat · IDR Orderbook**](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr.user.js)
+
+One script for every supported exchange. It detects the current host and mounts
+the right adapter, canvas hook or Indodax HUD.
+
+### Option B: one per-exchange script
+
+Pick the exchange you actually use. The download is smaller and only runs on
+that exchange's trade pages.
+
+| Exchange | Install link | Mode |
+| --- | --- | --- |
+| Gate | [tradecat-idr-gate.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-gate.user.js) | DOM overlay |
+| MEXC | [tradecat-idr-mexc.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-mexc.user.js) | DOM overlay |
+| Binance | [tradecat-idr-binance.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-binance.user.js) | DOM overlay |
+| KuCoin | [tradecat-idr-kucoin.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-kucoin.user.js) | DOM overlay |
+| Bybit | [tradecat-idr-bybit.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-bybit.user.js) | canvas twin |
+| OKX | [tradecat-idr-okx.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-okx.user.js) | canvas twin |
+| Bitget | [tradecat-idr-bitget.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-bitget.user.js) | DOM overlay |
+| LBank | [tradecat-idr-lbank.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-lbank.user.js) | canvas twin |
+| Indodax | [tradecat-idr-indodax.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-indodax.user.js) | simple HUD |
+
+:::danger[Never install both]
+Do **not** install the full script and a per-exchange script in the same
+browser. You will get two orderbook decorators and two deposit/withdraw panels.
+Keep one full script, or one per-exchange script, and uninstall the others.
+:::
+
+## Step 3 — verify
+
+1. Open a trade page, for example
+   [gate.com/trade/BTC_USDT](https://www.gate.com/trade/BTC_USDT).
+2. Hard-refresh once so the userscript runs at `document-start`.
+3. You should see a gold IDR number beside the orderbook prices and a
+   deposit/withdraw panel in the corner.
+4. Open the ScriptCat menu and run **TradeCat: debug orderbook** if nothing
+   appears. It logs the adapter name and row count.
+
+## Updates
+
+Every script declares `@updateURL` and `@downloadURL` pointing at the GitHub
+Release asset. ScriptCat will offer updates when a new release is published.
+The asset filenames are stable; only `@version` changes.
+
+## Upgrading from 0.4.x / raw `dist/`
+
+0.4.x scripts pointed their updater at `raw.githubusercontent.com/.../main/dist/`.
+New releases are published as GitHub Release assets instead of committed
+`dist/` files. Existing 0.4.x installs therefore cannot auto-update: remove the
+old script and install 0.5.0 once from the links above. After that, updates work
+through the release URLs.
+
+## Uninstall
+
+In ScriptCat, open the script, then **Uninstall**. The full script and every
+per-exchange script share `@storageName tradecat`, so the cached rate survives a
+reinstall unless you also clear the script's storage.

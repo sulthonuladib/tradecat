@@ -1,0 +1,35 @@
+---
+title: Bitget
+description: IDR prices, totals and deposit/withdraw fees on Bitget spot.
+---
+
+import Shot from '../../../components/Shot.astro';
+
+[**Install the Bitget script**](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-bitget.user.js)
+
+<Shot src="/screenshots/bitget.png" alt="Bitget spot orderbook with IDR prices, converted totals and the TradeCat panel" caption="Bitget spot: IDR prices and totals over the three-cell orderbook rows." />
+
+## How it works
+
+Bitget's spot orderbook uses three-cell `<ul>` rows with Tailwind utility
+classes. The adapter reads the row triple directly, so it is not tied to hashed
+class names. The IDR price is drawn beside the price cell and the IDR volume over
+the total cell.
+
+## Fees and status
+
+The asset panel uses Bitget's public coin list:
+
+```
+GET /api/v2/spot/public/coins?coin=COIN
+```
+
+It returns per-chain `rechargeable` / `withdrawable` flags, withdrawal fee and
+minimum. The fee conversion uses the public spot ticker.
+
+## Notes
+
+- Matches `/spot/BTCUSDT` and locale-prefixed spot pages.
+- The adapter rejects the market-trades table and the trade form inputs.
+- If Bitget adds a fourth numeric column, the row triple still uses the first
+  three positions.

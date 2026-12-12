@@ -1,0 +1,75 @@
+---
+title: Troubleshooting
+description: Fix missing rows, fallback rates, login-gated fees, hidden canvas panels and duplicate installs.
+---
+
+## No IDR numbers appear
+
+1. Confirm the script is installed and enabled in ScriptCat.
+2. Hard-refresh the trade page once. The script runs at `document-start`, so a
+   soft navigation may not have started it.
+3. Open the ScriptCat menu and run **TradeCat: debug orderbook**. It logs the
+   adapter name and row count.
+4. If the row count is `0`, run **TradeCat: rescan orderbook**.
+5. Make sure you installed the script for **this** exchange, or the full script.
+
+## The panel says "install rate updater"
+
+The shared rate has not been written yet, so TradeCat is using
+`idr.fallbackRate`. Install and run the
+[rate updater](/tradecat/rate-updater/), or set a manual rate:
+
+```js
+TradeCat.setRate(18085);
+```
+
+## Fees are missing or say "Log in"
+
+Bybit and OKX gate their asset endpoints behind a session or API key. TradeCat
+shows **Log in to load network fees** and keeps the orderbook and converted
+book working. Log in to the exchange and refresh to load fees. Gate, MEXC,
+Binance, KuCoin, Bitget and LBank use public or same-origin endpoints and
+usually work logged out.
+
+## The Bybit / OKX / LBank twin is missing
+
+- Widen the window or the orderbook column; the twin needs horizontal space.
+- On Bybit and LBank, the worker hook must run before the page creates its
+  worker. Disable other userscripts that also wrap `Worker.prototype.postMessage`
+  and hard-refresh.
+- On OKX, the page may be using an unsupported layout. The twin falls back to a
+  floating panel rather than disappearing.
+
+## Duplicate panels or double IDR text
+
+You installed the full script and a per-exchange script in the same browser.
+Remove one:
+
+- keep the full script and uninstall every per-exchange script, **or**
+- keep exactly one per-exchange script and uninstall the full script.
+
+## ScriptCat does not offer an update
+
+New releases are published as GitHub Release assets. Check:
+
+1. The installed version's `@updateURL` points at
+   `https://github.com/sulthonuladib/tradecat/releases/latest/download/...`.
+2. The latest release exists and contains that exact filename.
+3. ScriptCat is allowed to check for updates.
+
+0.4.x installs pointed at `raw.githubusercontent.com/.../main/dist/` and cannot
+auto-update after the move to releases. Reinstall 0.5.0 once; later updates work
+normally.
+
+## The rate is stale
+
+The updater runs every 15 minutes. Check ScriptCat's background permissions and
+the `@crontab */15 * * * *` entry in the updater's metadata. Running the updater
+once from the dashboard writes a fresh value immediately.
+
+## Something looks wrong after an exchange redesign
+
+Exchange DOM and layout change without notice. Run **TradeCat: debug orderbook**
+and open an issue with the exchange, the adapter name, the row count, and a
+screenshot. The structural fallbacks usually survive class renames; new column
+orders need an adapter update.

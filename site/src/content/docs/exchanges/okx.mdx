@@ -1,0 +1,34 @@
+---
+title: OKX
+description: A converted IDR orderbook twin for OKX spot and margin, fed by OKX's public books channel.
+---
+
+import Shot from '../../../components/Shot.astro';
+
+[**Install the OKX script**](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-okx.user.js)
+
+<Shot src="/screenshots/okx.png" alt="OKX spot page with the converted IDR orderbook twin inserted beside the native canvas book" caption="OKX spot: the converted twin is inserted into OKX's FlexLayout, aligned row for row." />
+
+## How it works
+
+OKX paints its orderbook on a stack of `<canvas>` layers. TradeCat subscribes to
+OKX's public `books` channel (snapshot + incremental updates), maintains the
+book in memory, and renders a converted twin. If the WebSocket is unavailable,
+it polls the public `/api/v5/market/books` endpoint instead.
+
+The twin is inserted into OKX's FlexLayout on the right of the native book. The
+left column is narrowed, the native book slides left, and the converted panel
+takes the freed strip. Rows use OKX's 23px height so both books line up.
+
+## Fees and status
+
+OKX's `/api/v5/asset/currencies` endpoint requires an API key or session. A
+logged-out request is reported as **login required**, and the panel still lists
+networks and status without fees. The converted book is unaffected.
+
+## Notes
+
+- Matches `/trade-spot/` and `/trade-margin/`.
+- The header reuses OKX's tab bar, toolbar and plain column headings.
+- If the layout changes, the twin falls back to a floating position rather than
+  disappearing.

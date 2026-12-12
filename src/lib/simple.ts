@@ -11,6 +11,7 @@
  * public ticker API, which works without a session.
  */
 import { formatIdr, parseNumber } from './format';
+import { setHtml } from './dom';
 import { currentRate } from './rate';
 import { currentPair } from './site';
 import { getStored, log, requestJson, requestText, setStored } from './store';
@@ -139,7 +140,7 @@ export function mountSimpleHud(options: { getConfig: () => { position: string } 
 
   const panel = document.createElement('div');
   panel.className = 'panel';
-  panel.innerHTML = `
+  setHtml(panel, `
     <div class="head">
       <span class="coin">—</span>
       <span class="quote"></span>
@@ -154,7 +155,7 @@ export function mountSimpleHud(options: { getConfig: () => { position: string } 
       <div class="line"><span class="k">Fee =</span><span class="v fee">—</span></div>
       <div class="hint"></div>
     </div>
-    <div class="foot"><span class="status"></span><button class="retry" data-act="refresh">retry</button></div>`;
+    <div class="foot"><span class="status"></span><button class="retry" data-act="refresh">retry</button></div>`);
 
   shadow.append(style, panel);
 

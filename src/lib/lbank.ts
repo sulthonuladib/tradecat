@@ -20,7 +20,8 @@
  * called at the top of `main.ts` rather than from `boot()`.
  */
 import { formatIdr, parseNumber, type IdrMode } from './format';
-import { currentRate } from './rate';
+import { setHtml } from './dom';
+import { currentRate, rateIsFallback } from './rate';
 import { currentPair } from './site';
 import { requestJson } from './store';
 
@@ -420,7 +421,7 @@ export function mountLbankBook(options: { getConfig: () => LbankBookConfig }): L
 
   const panel = document.createElement('div');
   panel.className = 'panel';
-  panel.innerHTML = `
+  setHtml(panel, `
     <div class="tabs">
       <span class="tab active">Converted IDR</span>
       <span class="tab muted" title="Use the native panel for recent trades">Trades</span>
@@ -447,7 +448,7 @@ export function mountLbankBook(options: { getConfig: () => LbankBookConfig }): L
         <div class="bars"><div class="bar buy"><span class="buy-pct">50%</span></div><div class="bar sell"><span class="sell-pct">50%</span></div></div>
         <span class="label sell">S</span>
       </div>
-    </div>`;
+    </div>`);
 
   shadow.append(style, panel);
 
@@ -533,7 +534,11 @@ export function mountLbankBook(options: { getConfig: () => LbankBookConfig }): L
     panel.style.setProperty('--tc-price', config.priceColor || GOLD);
     panel.style.setProperty('--tc-volume', config.volumeColor || GOLD);
     pairEl.textContent = base && quote ? `${base}/${quote}` : '—';
-    rateEl.textContent = rate > 0 ? `1 USDT = ${formatIdr(rate, { mode: 'full', prefix: 'Rp. ' })}` : 'rate not set';
+    rateEl.textContent = rateIsFallback()
+      ? 'install rate updater'
+      : rate > 0
+        ? `1 USDT = ${formatIdr(rate, { mode: 'full', prefix: 'Rp. ' })}`
+        : 'rate not set';
     statusEl.textContent = latest ? 'live worker' : restDepth ? 'rest poll' : 'waiting…';
 
     if (!depth || rate <= 0) {

@@ -1,0 +1,37 @@
+---
+title: Gate
+description: IDR prices, totals and deposit/withdraw fees on gate.com spot.
+---
+
+import Shot from '../../../components/Shot.astro';
+
+[**Install the Gate script**](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-gate.user.js)
+
+<Shot src="/screenshots/gate.png" alt="Gate spot orderbook with IDR prices, converted totals and the TradeCat panel" caption="Gate spot: IDR beside each price, IDR totals, and per-chain deposit/withdraw status." />
+
+## How it works
+
+Gate renders its spot orderbook as HTML, so TradeCat uses the DOM overlay
+engine. It locates the bid and ask rows structurally, then draws the IDR price
+beside the price cell and the IDR volume over the total cell. The exchange's own
+text stays in place but is made transparent while the overlay is active, so a
+Gate re-render does not make the numbers blink.
+
+## Fees and status
+
+Gate's per-chain fee table is **public**:
+
+```
+GET /api/web/v1/withdraw/depositwithdraw/getCoinsDepositWithdrawFee?keyword=COIN&page_size=50
+```
+
+That is the same data behind `gate.com/fee`. If the fee table does not list the
+coin, TradeCat falls back to the public `wallet/currency_chains` endpoint for
+status and limits. No login is required for fees.
+
+## Notes
+
+- The adapter tolerates Gate's hashed class names; a CSS rename costs a rescan,
+  not correctness.
+- Both `gate.com` and `gate.io` trade pages are matched.
+- The panel is draggable; its dock button snaps it back.

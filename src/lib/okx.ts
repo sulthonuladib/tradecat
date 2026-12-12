@@ -16,7 +16,8 @@
  * polled as a fallback.
  */
 import { formatIdr, parseNumber } from './format';
-import { currentRate } from './rate';
+import { setHtml } from './dom';
+import { currentRate, rateIsFallback } from './rate';
 import { currentPair } from './site';
 import { requestJson } from './store';
 
@@ -384,7 +385,7 @@ export function mountOkxBook(): OkxBookHandle {
 
   const panel = document.createElement('div');
   panel.className = 'panel';
-  panel.innerHTML = `
+  setHtml(panel, `
     <div class="head">
       <div class="tabs">
         <span class="tab active">Converted IDR</span>
@@ -412,7 +413,7 @@ export function mountOkxBook(): OkxBookHandle {
         <div class="side buy-side"><span class="tag">B</span><span class="buy-pct">50%</span></div>
         <div class="side sell-side"><span class="sell-pct">50%</span><span class="tag">S</span></div>
       </div>
-    </div>`;
+    </div>`);
 
   shadow.append(style, panel);
 
@@ -507,7 +508,11 @@ export function mountOkxBook(): OkxBookHandle {
     const depth = latest ?? restDepth;
     const rate = currentRate().rate;
     pairEl.textContent = base && quote ? `${base}/${quote}` : '—';
-    rateEl.textContent = rate > 0 ? `1 USDT = ${formatIdr(rate, { mode: 'full', prefix: 'Rp. ' })}` : 'rate not set';
+    rateEl.textContent = rateIsFallback()
+      ? 'install rate updater'
+      : rate > 0
+        ? `1 USDT = ${formatIdr(rate, { mode: 'full', prefix: 'Rp. ' })}`
+        : 'rate not set';
     statusEl.textContent = latest ? 'live ws' : restDepth ? 'rest fallback' : 'waiting…';
 
     if (!depth || rate <= 0) {

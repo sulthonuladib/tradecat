@@ -4,8 +4,9 @@
 price, turns the Total column into IDR volume, and shows each coin's deposit and
 withdraw networks, limits and fees in a small panel.
 
-Two ScriptCat userscripts: the orderbook script and a rate updater that keeps
-the shared USDT → IDR rate fresh.
+A mandatory rate updater keeps the shared USDT → IDR rate fresh, plus either the
+**full orderbook script** (all exchanges) or **one per-exchange script** (a real
+code split for that exchange only).
 
 **Works on:** [gate.com](https://www.gate.com/trade/BTC_USDT) ·
 [MEXC](https://www.mexc.fm/exchange/BTC_USDT) ·
@@ -17,7 +18,7 @@ the shared USDT → IDR rate fresh.
 [LBank](https://www.lbank.com/trade/btc_usdt) ·
 [Indodax](https://indodax.com/market/BTCIDR)
 
-**Install:** [INSTALL.md](INSTALL.md) · two scripts, about a minute.
+**Install:** [INSTALL.md](INSTALL.md) · [docs site](https://sulthonuladib.github.io/tradecat/) · about a minute.
 
 ## What you get
 
@@ -53,8 +54,9 @@ the shared USDT → IDR rate fresh.
   arrives, the public `/v2/depth.do` endpoint is polled instead.
 - **Indodax**, already priced in rupiah, gets a compact card with the last
   price, **1% margin**, network and withdrawal fee — each on its own row.
-- **One rate, two scripts.** The updater refreshes USDT/IDR every 15 minutes;
-  the orderbook reads it from shared storage, no reload needed.
+- **One rate, one updater + one orderbook script.** The updater refreshes
+  USDT/IDR every 15 minutes; the orderbook reads it from shared storage, no
+  reload needed.
 
 Tested against live layouts of all nine exchanges. Nothing depends on hashed
 class names: the engine finds the rows and re-checks `price × amount ≈ total`
@@ -65,31 +67,48 @@ rescan, not a rewrite. See [How the orderbook detection works](#how-the-orderboo
 
 ## Install (ScriptCat)
 
-Full walkthrough: **[INSTALL.md](INSTALL.md)** — short version:
+Full walkthrough: **[INSTALL.md](INSTALL.md)** · docs: **<https://sulthonuladib.github.io/tradecat/>**
 
-1. Install [ScriptCat](https://docs.scriptcat.org/) in your browser.
-2. Install the two built scripts (click the link, ScriptCat shows the install screen):
+1. Install [ScriptCat](https://docs.scriptcat.org/).
+2. Install the **rate updater first** (mandatory):
+
+   [tradecat-rate-updater.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-rate-updater.user.js)
+
+   It refreshes USDT → IDR every 15 minutes and writes it into shared storage.
+   Without it, TradeCat falls back to `idr.fallbackRate` and shows
+   **install rate updater** in the panel.
+3. Install **one** orderbook script:
 
    | Script | Install link | Purpose |
    | --- | --- | --- |
-   | `TradeCat · IDR Orderbook` | [dist/tradecat-idr.user.js](https://raw.githubusercontent.com/sulthonuladib/tradecat/main/dist/tradecat-idr.user.js) | the main script |
-   | `TradeCat · USDT/IDR Rate Updater` | [dist/tradecat-rate-updater.user.js](https://raw.githubusercontent.com/sulthonuladib/tradecat/main/dist/tradecat-rate-updater.user.js) | keeps the rate fresh (background + crontab, every 15 min) |
+   | `TradeCat · IDR Orderbook` (full) | [tradecat-idr.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr.user.js) | all nine exchanges |
+   | Gate | [tradecat-idr-gate.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-gate.user.js) | Gate only |
+   | MEXC | [tradecat-idr-mexc.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-mexc.user.js) | MEXC only |
+   | Binance | [tradecat-idr-binance.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-binance.user.js) | Binance only |
+   | KuCoin | [tradecat-idr-kucoin.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-kucoin.user.js) | KuCoin only |
+   | Bybit | [tradecat-idr-bybit.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-bybit.user.js) | Bybit only |
+   | OKX | [tradecat-idr-okx.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-okx.user.js) | OKX only |
+   | Bitget | [tradecat-idr-bitget.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-bitget.user.js) | Bitget only |
+   | LBank | [tradecat-idr-lbank.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-lbank.user.js) | LBank only |
+   | Indodax | [tradecat-idr-indodax.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-indodax.user.js) | Indodax only |
 
-   The scripts carry `@updateURL`/`@downloadURL`, so ScriptCat will offer updates
-   when `dist/` changes on `main`.
+   Every per-exchange file contains only that exchange's adapter/canvas hook,
+   coin provider and the shared engine. The full script is the only bundle that
+   contains all nine.
 
-3. Open a trade page, e.g. <https://www.gate.com/trade/BTC_USDT>,
-   <https://www.binance.com/en/trade/BTC_USDT>,
-   <https://www.kucoin.com/trade/BTC-USDT>,
-   <https://www.bybit.com/en/trade/spot/BTC/USDT>,
-   <https://www.okx.com/trade-spot/btc-usdt>,
-   <https://www.bitget.com/spot/BTCUSDT>,
-   <https://www.lbank.com/trade/btc_usdt> or
-   <https://indodax.com/market/BTCIDR>, and refresh once.
+   > **Never install the full script and a per-exchange script together.** You
+   > get duplicate panels and duplicate orderbook decorations.
 
-Both scripts declare `@storageName tradecat`, which is how they share the rate
-(ScriptCat specific feature). Without the updater script the orderbook falls back
-to `idr.fallbackRate` (default `18000`).
+4. Open a trade page, e.g. <https://www.gate.com/trade/BTC_USDT>, and refresh
+   once.
+
+All scripts declare `@storageName tradecat`, which is how they share the rate
+(ScriptCat specific feature). New releases are GitHub Release assets; the
+`@updateURL` / `@downloadURL` fields point at
+`releases/latest/download/<file>`.
+
+> Upgrading from 0.4.x? Old scripts pointed at `raw.githubusercontent.com/.../main/dist/`.
+> Remove them and reinstall 0.5.0 once from the links above.
 
 ---
 
@@ -298,38 +317,43 @@ ScriptCat updates work like this (see the [metadata docs](https://docs.scriptcat
 
 - it fetches `@updateURL` and compares the `@version` in that file's metadata
   block with the installed version;
-- **`@updateURL` only works when `@downloadURL` is also set** — both are
-  configured in this repo and point at the raw `dist/` files on `main`;
+- **`@updateURL` only works when `@downloadURL` is also set** — both point at
+  `https://github.com/sulthonuladib/tradecat/releases/latest/download/<file>`;
 - a newer `@version` makes ScriptCat show an update prompt (or update silently,
   depending on the dashboard setting).
 
-So the release procedure is: bump → build → commit → push.
+`dist/` is **not committed**. `.github/workflows/release.yml` builds, tests and
+attaches all 11 scripts to a GitHub Release on a `v*` tag.
 
 ```bash
-bun run bump 0.2.1     # updates both @version blocks + package.json, then builds
+bun run bump 0.5.0     # package.json only; rebuilds dist/
+bun run check:dist
 # add a CHANGELOG.md entry, then:
-git add -A && git commit -m "Release 0.2.1" && git push
+git add -A && git commit -m "Release 0.5.0"
+git tag v0.5.0 && git push origin main --tags
 ```
 
 Notes:
 
-- The **version must change**, otherwise nothing is offered even though `dist/`
-  changed. This is why `bun run bump` exists — it is easy to forget.
-- The check happens against the remote metadata, so `dist/` has to be committed
-  (it is) for a GitHub install to ever see an update.
+- The **version must change**, otherwise ScriptCat offers nothing.
+- Asset filenames are stable (`tradecat-idr-gate.user.js`, …); only `@version`
+  changes across releases.
 - Local installs (**Import from file**) do not auto-update — re-import the file,
-  or install from the raw URL instead.
-- Manual check: ScriptCat dashboard → script → **Check update**; the auto-check
-  interval lives in the extension settings.
-- Both scripts are versioned in lockstep, so an update prompt for the rate
-  updater appears at the same time as the main script.
+  or install from the release URL instead.
+- Manual check: ScriptCat dashboard → script → **Check update**.
+- 0.4.x installs pointed at `raw.githubusercontent.com/.../main/dist/`; they
+  need a one-time manual reinstall of 0.5.0.
+- The docs site is built from `site/` and deployed to
+  <https://sulthonuladib.github.io/tradecat/> by
+  `.github/workflows/docs.yml`.
 
 ## Development
 
 ```bash
 bun install        # TypeScript + Bun types (dev only)
-bun run build      # bundle src/ → dist/*.user.js (metadata block is prepended)
+bun run build      # all 11 scripts → dist/ (metadata is generated)
 bun run watch      # rebuild on change
+bun run check:dist # metadata, filenames, per-exchange split and size
 bun test           # unit tests (parsing / formatting)
 bun run test:dom   # headless Chromium end-to-end tests against fixtures
 bun run check      # tsc: src project + tooling project, both strict
@@ -360,26 +384,35 @@ Layout:
 
 ```
 src/
-  main.ts                 entry: config, menu commands, SPA navigation, wiring
+  entries/                full + one entry per exchange (build targets)
+  main.ts                 shared engine wiring; receives a SiteRuntime
   rate-updater.ts         entry: background/crontab rate refresher
-  meta/*.meta.txt         ==UserScript== + ==UserConfig== blocks (prepended at build)
+  meta/base.meta.txt      common metadata lines
+  meta/userconfig.txt     shared ==UserConfig== block
+  meta/rate-updater.meta.txt
+  lib/runtime.ts          SiteRuntime contract (site, early hook, book, coin info)
+  lib/targets/            full runtime + one runtime per exchange (the code split)
   lib/format.ts           parse/format exchange numbers (incl. tiny prices)
-  lib/rate.ts             rate promise + shared storage contract
+  lib/rate.ts             rate promise + shared storage contract + docs hint
   lib/store.ts            GM storage / localStorage / GM_xmlhttpRequest
   lib/orderbook.ts        engine: render, fit, heartbeat, observers, debug
   lib/detect.ts           structural row detection (price × amount ≈ total)
-  lib/dom.ts              injected-text filtering, leaf walking, cell lookup
-  lib/exchanges/          gate / mexc / binance / kucoin / bitget / generic locators
-  lib/coininfo.ts         deposit/withdraw per coin + chain (all exchanges)
-  lib/panel.ts            shadow-DOM panel (chains + Deposit/Withdraw buttons)
+  lib/dom.ts              injected-text filtering, leaf walking, Trusted Types setHtml
+  lib/exchanges/          manifest + gate/mexc/binance/kucoin/bitget/generic adapters
+  lib/coininfo/           shared types/cache + one provider per exchange
+  lib/coininfo.ts         full provider registry (only the full build imports it)
+  lib/panel.ts            shadow-DOM panel (injected coin-info provider)
   lib/bybit.ts            Worker-hooked converted orderbook (Bybit canvas)
   lib/okx.ts              WebSocket-fed converted orderbook (OKX canvas)
   lib/lbank.ts            Worker-hooked converted orderbook (LBank canvas)
   lib/simple.ts           Indodax fee + 1% margin panel
   lib/site.ts             site detection, pair parsing, deposit/withdraw URLs
+build.ts                  manifest-driven build: 11 userscripts
 scripts/
-  bump.ts                 version bump across metadata + package.json
+  bump.ts                 package.json bump + rebuild
+  check-dist.ts           metadata / split / size verification
   live-check.mjs          real-page check over CDP (bun run live)
+site/                     Astro Starlight docs + screenshots
 test/
   format.test.ts          bun:test unit tests
   dom.test.mjs            serves fixtures, runs the built script in Chromium

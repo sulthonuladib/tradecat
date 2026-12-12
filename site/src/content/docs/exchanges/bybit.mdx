@@ -1,0 +1,40 @@
+---
+title: Bybit
+description: A converted IDR orderbook twin for Bybit spot, fed by Bybit's own depth worker.
+---
+
+import Shot from '../../../components/Shot.astro';
+
+[**Install the Bybit script**](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-bybit.user.js)
+
+<Shot src="/screenshots/bybit.png" alt="Bybit spot page with the converted IDR orderbook twin beside the native book" caption="Bybit spot: the converted twin sits on the right of the native orderbook." />
+
+## How it works
+
+Bybit draws its spot orderbook on a `<canvas>`, so there are no DOM cells to
+overlay. Instead, TradeCat wraps `Worker.prototype.postMessage` at
+`document-start` and reads the `spot.ob_` depth frames before Bybit's own
+handler runs. It keeps the latest book, converts each level, and renders a twin
+panel with:
+
+- the same 316px width and 24px row height as Bybit's book,
+- the same row count,
+- the native-style tab header, depth bars, mid-price row and B/S pressure bar,
+- drag-to-move and a dock button that snaps it back.
+
+The hook must be installed before Bybit creates its worker. That is why the
+per-exchange build installs its early hook at module evaluation, not after DOM
+ready.
+
+## Fees and status
+
+Bybit's `asset-common/coin-config` endpoint is session backed. Logged in, the
+panel shows per-chain status, fees and limits. Logged out, it shows
+**Log in to load network fees** and keeps the converted book working.
+
+## Notes
+
+- Matches Bybit spot trade pages (`/trade/spot/BTC/USDT` and locale-prefixed).
+- If the worker hook sees no frames, the panel falls back to Bybit's public REST
+  depth feed.
+- A very narrow window may hide the twin; widen the orderbook column.

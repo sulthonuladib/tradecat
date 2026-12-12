@@ -3,10 +3,10 @@
 // @namespace    https://github.com/sulthonuladib/tradecat
 // @homepageURL  https://github.com/sulthonuladib/tradecat
 // @supportURL   https://github.com/sulthonuladib/tradecat/issues
-// @updateURL    https://raw.githubusercontent.com/sulthonuladib/tradecat/main/dist/tradecat-rate-updater.user.js
-// @downloadURL  https://raw.githubusercontent.com/sulthonuladib/tradecat/main/dist/tradecat-rate-updater.user.js
-// @version      0.4.23
-// @description  Periodically refresh the shared USDT → IDR rate (Indodax, then CoinGecko) that the TradeCat orderbook script reads from storage.
+// @updateURL    https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-rate-updater.user.js
+// @downloadURL  https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-rate-updater.user.js
+// @version      {{version}}
+// @description  Periodically refresh the shared USDT → IDR rate (Indodax, then CoinGecko) that the TradeCat orderbook scripts read from storage. Install this before any orderbook script.
 // @author       sulthonuladib
 // @license      MIT
 // @crontab      */15 * * * *
