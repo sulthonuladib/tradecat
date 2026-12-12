@@ -1,5 +1,14 @@
 import { describe, expect, test } from 'bun:test';
-import { binanceInfoFrom, bitgetInfoFrom, bybitInfoFrom, gateInfoFrom, kucoinInfoFrom, mexcInfoFrom, okxInfoFrom } from '../src/lib/coininfo';
+import {
+  binanceInfoFrom,
+  bitgetInfoFrom,
+  bybitInfoFrom,
+  gateInfoFrom,
+  kucoinInfoFrom,
+  lbankInfoFrom,
+  mexcInfoFrom,
+  okxInfoFrom,
+} from '../src/lib/coininfo';
 
 describe('gateInfoFrom', () => {
   const gateChains = [
@@ -453,5 +462,75 @@ describe('bitgetInfoFrom', () => {
     const info = bitgetInfoFrom({ code: '40004', msg: 'Invalid symbol' }, 'NOPE');
     expect(info.error).toBe('Invalid symbol');
     expect(info.chains).toEqual([]);
+  });
+});
+
+describe('lbankInfoFrom', () => {
+  const deposit = {
+    code: 200,
+    message: 'Success!',
+    data: {
+      assetCode: 'btc',
+      depositEnabled: true,
+      chainList: [
+        { chainName: 'btc', depositEnabled: true, minQty: '0.00001', depositCloseReason: null },
+        { chainName: 'trc20', depositEnabled: false, minQty: '0.0001', depositCloseReason: '' },
+      ],
+    },
+  };
+  const withdraw = {
+    result: 'true',
+    msg: 'Success',
+    data: [
+      { assetCode: 'btc', chain: 'btc', min: '0.00005', fee: 0.00005, canWithDraw: true },
+      { assetCode: 'btc', chain: 'trc20', min: '0.001', fee: 0.0001, canWithDraw: false },
+      { assetCode: 'usdt', chain: 'erc20', min: '5', fee: 1, canWithDraw: true },
+    ],
+  };
+
+  test('merges deposit flags with withdraw fees and minimums', () => {
+    const info = lbankInfoFrom(deposit, withdraw, 'BTC');
+    expect(info.needsLogin).toBe(false);
+    expect(info.deposit).toBe(true);
+    expect(info.withdraw).toBe(true);
+    expect(info.source).toBe('lbank:withdrawConfigs + deposit/chains');
+    expect(info.chains).toEqual([
+      {
+        name: 'BTC',
+        deposit: true,
+        withdraw: true,
+        depositDelayed: false,
+        withdrawDelayed: false,
+        fee: 0.00005,
+        feePercent: null,
+        minWithdraw: 0.00005,
+        maxWithdraw: null,
+      },
+      {
+        name: 'TRC20',
+        deposit: false,
+        withdraw: false,
+        depositDelayed: false,
+        withdrawDelayed: false,
+        fee: 0.0001,
+        feePercent: null,
+        minWithdraw: 0.001,
+        maxWithdraw: null,
+      },
+    ]);
+  });
+
+  test('keeps deposit-only chains when the withdraw list is unavailable', () => {
+    const info = lbankInfoFrom(deposit, null, 'BTC');
+    expect(info.source).toBe('lbank:deposit/chains');
+    expect(info.chains.map((chain) => chain.name)).toEqual(['BTC', 'TRC20']);
+    expect(info.chains[1]).toMatchObject({ deposit: false, withdraw: true, fee: null });
+  });
+
+  test('adds withdraw-only chains and ignores other coins', () => {
+    const info = lbankInfoFrom(null, withdraw, 'BTC');
+    expect(info.chains.map((chain) => chain.name)).toEqual(['BTC', 'TRC20']);
+    expect(info.chains.find((chain) => chain.name === 'ERC20')).toBeUndefined();
+    expect(info.chains[0]).toMatchObject({ fee: 0.00005, minWithdraw: 0.00005 });
   });
 });

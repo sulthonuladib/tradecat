@@ -7,6 +7,7 @@ import { initRate, getUsdtIdrRate, onRateChange, rateValue, saveRate, syncRateFr
 import { startOrderbook, describeOrderbook, type OrderbookConfig } from './lib/orderbook';
 import { installBybitDepthHook, mountBybitBook } from './lib/bybit';
 import { mountOkxBook } from './lib/okx';
+import { installLbankDepthHook, mountLbankBook } from './lib/lbank';
 import { mountSimpleHud } from './lib/simple';
 import { mountPanel, type PanelConfig } from './lib/panel';
 import type { IdrMode } from './lib/format';
@@ -122,7 +123,13 @@ async function boot(): Promise<void> {
   const simple = isSimpleSite(site)
     ? mountSimpleHud({ getConfig: () => ({ position: panelConfig().position }) })
     : null;
-  const apiBook = usesApiBook(site) ? (site === 'okx' ? mountOkxBook() : mountBybitBook()) : null;
+  const apiBook = usesApiBook(site)
+    ? site === 'okx'
+      ? mountOkxBook()
+      : site === 'lbank'
+        ? mountLbankBook({ getConfig: orderbookConfig })
+        : mountBybitBook()
+    : null;
   const orderbook = simple || apiBook
     ? null
     : startOrderbook({ site, getRate: rateValue, getConfig: orderbookConfig });
@@ -186,9 +193,12 @@ async function boot(): Promise<void> {
   });
 }
 
-// Bybit feeds its canvas book through a Worker; the setter has to be wrapped
-// before the page creates it, so this cannot wait for DOMContentLoaded.
-if (detectSite() === 'bybit') installBybitDepthHook();
+// Bybit and LBank feed their canvas books through a Worker; the setter has to
+// be wrapped before the page creates it, so this cannot wait for
+// DOMContentLoaded.
+const earlySite = detectSite();
+if (earlySite === 'bybit') installBybitDepthHook();
+if (earlySite === 'lbank') installLbankDepthHook();
 
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', () => void boot(), { once: true });

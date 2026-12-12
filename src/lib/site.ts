@@ -1,8 +1,28 @@
 /** Site detection + URL helpers. */
 
-export type SiteId = 'gate' | 'mexc' | 'binance' | 'kucoin' | 'bybit' | 'okx' | 'bitget' | 'indodax' | 'generic';
+export type SiteId =
+  | 'gate'
+  | 'mexc'
+  | 'binance'
+  | 'kucoin'
+  | 'bybit'
+  | 'okx'
+  | 'bitget'
+  | 'lbank'
+  | 'indodax'
+  | 'generic';
 
-const FORCED: ReadonlyArray<SiteId> = ['gate', 'mexc', 'binance', 'kucoin', 'bybit', 'okx', 'bitget', 'indodax'];
+const FORCED: ReadonlyArray<SiteId> = [
+  'gate',
+  'mexc',
+  'binance',
+  'kucoin',
+  'bybit',
+  'okx',
+  'bitget',
+  'lbank',
+  'indodax',
+];
 
 export function detectSite(host: string = location.hostname): SiteId {
   const forced = (globalThis as any).__TRADECAT_SITE__ as SiteId | undefined;
@@ -14,6 +34,7 @@ export function detectSite(host: string = location.hostname): SiteId {
   if (/(^|\.)bybit\.com$/.test(host)) return 'bybit';
   if (/(^|\.)okx\.com$/.test(host)) return 'okx';
   if (/(^|\.)bitget\.com$/.test(host)) return 'bitget';
+  if (/(^|\.)(lbank\.(com|info)|lbkpro\.net|lbk\.pub)$/.test(host)) return 'lbank';
   if (/(^|\.)indodax\.com$/.test(host)) return 'indodax';
   return 'generic';
 }
@@ -29,12 +50,12 @@ export function isSimpleSite(site: SiteId): boolean {
 }
 
 /**
- * Exchanges whose orderbook is drawn on a `<canvas>` (Bybit spot, OKX spot), so
- * the DOM overlay engine has nothing to attach to. Those get a converted
- * orderbook panel fed by the exchange's own depth feed instead.
+ * Exchanges whose orderbook is drawn on a `<canvas>` (Bybit spot, OKX spot,
+ * LBank spot), so the DOM overlay engine has nothing to attach to. Those get a
+ * converted orderbook panel fed by the exchange's own depth feed instead.
  */
 export function usesApiBook(site: SiteId): boolean {
-  return site === 'bybit' || site === 'okx';
+  return site === 'bybit' || site === 'okx' || site === 'lbank';
 }
 
 export interface Pair {
@@ -91,6 +112,7 @@ export function depositUrl(site: SiteId, coin: string): string {
   if (site === 'bybit') return `${base}/en/assets/deposit`;
   if (site === 'okx') return `${base}/balance/recharge`;
   if (site === 'bitget') return `${base}/asset/deposit`;
+  if (site === 'lbank') return `${base}/wallet/account/main/deposit/crypto/${encodeURIComponent(coin.toLowerCase())}`;
   return '';
 }
 
@@ -103,5 +125,6 @@ export function withdrawUrl(site: SiteId, coin: string): string {
   if (site === 'bybit') return `${base}/en/assets/withdraw`;
   if (site === 'okx') return `${base}/balance/withdraw`;
   if (site === 'bitget') return `${base}/asset/withdraw`;
+  if (site === 'lbank') return `${base}/wallet/account/main/withdrawal/crypto/${encodeURIComponent(coin.toLowerCase())}`;
   return '';
 }

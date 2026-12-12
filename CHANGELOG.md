@@ -3,6 +3,31 @@
 Versions are the `@version` in the userscript metadata blocks. ScriptCat only
 offers an update when this number changes, so every released change bumps it.
 
+## 0.4.23
+
+- **LBank spot support.** LBank draws its book on two `<canvas>` elements, so
+  `lib/lbank.ts` wraps `Worker.prototype.postMessage` at document-start and
+  reads the exact `RENDER` rows LBank is about to paint. The converted panel is
+  inserted as a sibling of the native `order-book` flex block (native width
+  preserved, chart narrowed) with the same 44px tab/ops bars, 26px column
+  header, 20px rows, 10 levels per side, 53px mid-price row and 30px B/S bar, so
+  the two books line up row for row. Falls back to the public
+  `api.lbkex.com/v2/depth.do` endpoint when no worker message arrives.
+- **LBank deposit / withdraw panel.** Chain status comes from LBank's public
+  `wallet/deposit/chains` endpoint and fees/minimums from the public
+  `withdrawConfigs.do` table, including chains such as TRC20 that allow
+  withdrawals while deposits are closed.
+- **LBank follows the shared currency settings.** The converted panel now uses
+  `idr.priceFormat` / `idr.volumeFormat` (`full`, `compact`, `auto`), the
+  configured prefix, `idr.fit` and the price/volume colours, so it matches the
+  DOM orderbooks and the Binance/OKX/Bybit panels. Compact volumes use two
+  decimals (`112,69 jt`) instead of six.
+- The USDT → IDR rate now sits in the mid-price band between the asks and
+  bids, on the right of the converted last price, instead of the toolbar.
+- LBank deposit/withdraw buttons open the coin-specific
+  `/wallet/account/main/deposit/crypto/<coin>` and
+  `/wallet/account/main/withdrawal/crypto/<coin>` pages.
+
 ## 0.4.19
 
 - **OKX splitter lines no longer cut through the converted panel.** FlexLayout's

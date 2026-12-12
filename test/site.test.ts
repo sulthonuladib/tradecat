@@ -10,6 +10,8 @@ describe('detectSite', () => {
     expect(detectSite('www.bybit.com')).toBe('bybit');
     expect(detectSite('www.okx.com')).toBe('okx');
     expect(detectSite('www.bitget.com')).toBe('bitget');
+    expect(detectSite('www.lbank.com')).toBe('lbank');
+    expect(detectSite('lbank.info')).toBe('lbank');
     expect(detectSite('indodax.com')).toBe('indodax');
     expect(detectSite('example.com')).toBe('generic');
     // A lookalike host must not match.
@@ -21,6 +23,7 @@ describe('detectSite', () => {
     expect(isSimpleSite('kucoin')).toBe(false);
     expect(usesApiBook('bybit')).toBe(true);
     expect(usesApiBook('okx')).toBe(true);
+    expect(usesApiBook('lbank')).toBe(true);
     expect(usesApiBook('bitget')).toBe(false);
     expect(usesApiBook('binance')).toBe(false);
   });
@@ -42,6 +45,19 @@ describe('depositUrl', () => {
       else Reflect.deleteProperty(globalThis, 'location');
     }
   });
+});
+
+describe('deposit / withdraw URLs for LBank', () => {
+  const location = new URL('https://www.lbank.com/trade/btc_usdt');
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'location');
+  Object.defineProperty(globalThis, 'location', { configurable: true, value: location });
+  try {
+    expect(depositUrl('lbank', 'BTC')).toBe('https://www.lbank.com/wallet/account/main/deposit/crypto/btc');
+    expect(withdrawUrl('lbank', 'BTC')).toBe('https://www.lbank.com/wallet/account/main/withdrawal/crypto/btc');
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'location', original);
+    else Reflect.deleteProperty(globalThis, 'location');
+  }
 });
 
 describe('deposit / withdraw URLs for OKX and Bitget', () => {
@@ -79,6 +95,11 @@ describe('currentPair', () => {
   test('reads Bybit two-segment pairs', () => {
     expect(currentPair('/en/trade/spot/BTC/USDT')).toEqual({ base: 'BTC', quote: 'USDT' });
     expect(currentPair('/trade/spot/1000PEPE/USDT')).toEqual({ base: '1000PEPE', quote: 'USDT' });
+  });
+
+  test('reads LBank underscore pairs', () => {
+    expect(currentPair('/trade/btc_usdt')).toEqual({ base: 'BTC', quote: 'USDT' });
+    expect(currentPair('/trade/1000SHIB_usdt')).toEqual({ base: '1000SHIB', quote: 'USDT' });
   });
 
   test('reads Indodax concatenated pairs', () => {

@@ -5,8 +5,8 @@
 // @supportURL   https://github.com/sulthonuladib/tradecat/issues
 // @updateURL    https://raw.githubusercontent.com/sulthonuladib/tradecat/main/dist/tradecat-idr.user.js
 // @downloadURL  https://raw.githubusercontent.com/sulthonuladib/tradecat/main/dist/tradecat-idr.user.js
-// @version      0.4.19
-// @description  IDR price beside every orderbook price, Total (USDT) replaced by IDR volume, plus deposit/withdraw status with chain details and quick Deposit/Withdraw buttons. Works on gate.com, mexc.fm, binance.com, kucoin.com, bybit.com, okx.com and bitget.com; Indodax gets a compact fee + 1% margin readout.
+// @version      0.4.23
+// @description  IDR price beside every orderbook price, Total (USDT) replaced by IDR volume, plus deposit/withdraw status with chain details and quick Deposit/Withdraw buttons. Works on gate.com, mexc.fm, binance.com, kucoin.com, bybit.com, okx.com, bitget.com and lbank.com; Indodax gets a compact fee + 1% margin readout.
 // @author       sulthonuladib
 // @license      MIT
 // @match        https://www.gate.com/trade/*
@@ -27,6 +27,15 @@
 // @match        https://www.okx.com/trade-margin/*
 // @match        https://www.bitget.com/spot/*
 // @match        https://www.bitget.com/*/spot/*
+// @match        https://www.lbank.com/trade/*
+// @match        https://www.lbank.com/*/trade/*
+// @match        https://lbank.com/trade/*
+// @match        https://www.lbank.info/trade/*
+// @match        https://lbank.info/trade/*
+// @match        https://www.lbkpro.net/trade/*
+// @match        https://lbkpro.net/trade/*
+// @match        https://www.lbk.pub/trade/*
+// @match        https://lbk.pub/trade/*
 // @match        https://indodax.com/market/*
 // @match        https://indodax.com/trade/*
 // @match        https://www.indodax.com/market/*
@@ -50,6 +59,8 @@
 // @connect      api2.bybit.com
 // @connect      www.okx.com
 // @connect      api.bitget.com
+// @connect      api.lbkex.com
+// @connect      www.lbank.com
 // @connect      indodax.com
 // @connect      api.coingecko.com
 // ==/UserScript==
@@ -131,7 +142,17 @@ coin:
 
 (() => {
   // src/lib/site.ts
-  var FORCED = ["gate", "mexc", "binance", "kucoin", "bybit", "okx", "bitget", "indodax"];
+  var FORCED = [
+    "gate",
+    "mexc",
+    "binance",
+    "kucoin",
+    "bybit",
+    "okx",
+    "bitget",
+    "lbank",
+    "indodax"
+  ];
   function detectSite(host = location.hostname) {
     const forced = globalThis.__TRADECAT_SITE__;
     if (forced && FORCED.includes(forced))
@@ -150,6 +171,8 @@ coin:
       return "okx";
     if (/(^|\.)bitget\.com$/.test(host))
       return "bitget";
+    if (/(^|\.)(lbank\.(com|info)|lbkpro\.net|lbk\.pub)$/.test(host))
+      return "lbank";
     if (/(^|\.)indodax\.com$/.test(host))
       return "indodax";
     return "generic";
@@ -158,7 +181,7 @@ coin:
     return site === "indodax";
   }
   function usesApiBook(site) {
-    return site === "bybit" || site === "okx";
+    return site === "bybit" || site === "okx" || site === "lbank";
   }
   var QUOTES = ["USDT", "IDR", "BTC", "USDC", "BUSD", "ETH"];
   function currentPair(path = location.pathname) {
@@ -204,6 +227,8 @@ coin:
       return `${base}/balance/recharge`;
     if (site === "bitget")
       return `${base}/asset/deposit`;
+    if (site === "lbank")
+      return `${base}/wallet/account/main/deposit/crypto/${encodeURIComponent(coin.toLowerCase())}`;
     return "";
   }
   function withdrawUrl(site, coin) {
@@ -222,6 +247,8 @@ coin:
       return `${base}/balance/withdraw`;
     if (site === "bitget")
       return `${base}/asset/withdraw`;
+    if (site === "lbank")
+      return `${base}/wallet/account/main/withdrawal/crypto/${encodeURIComponent(coin.toLowerCase())}`;
     return "";
   }
 
@@ -3196,12 +3223,696 @@ coin:
     };
   }
 
+  // src/lib/lbank.ts
+  var NATIVE_ROW_H = 20;
+  var TAB_H = 44;
+  var OPS_H = 44;
+  var HEAD_H = 26;
+  var MID_H3 = 53;
+  var FOOTER_H3 = 30;
+  var BOTTOM_PAD = 8;
+  var MAX_ROWS3 = 24;
+  var MAX_REST_LEVELS = 50;
+  var MIN_PANEL_WIDTH2 = 240;
+  var MAX_PANEL_WIDTH = 320;
+  var MIN_CHART_WIDTH2 = 282;
+  var FALLBACK_DELAY_MS2 = 3000;
+  var POLL_INTERVAL_MS3 = 1500;
+  var REST_URL2 = "https://api.lbkex.com/v2/depth.do";
+  var SELL_COLOR3 = "#db426b";
+  var BUY_COLOR3 = "#00ad7f";
+  var GOLD3 = "#ead05a";
+  var MUTED2 = "#767980";
+  var BORDER = "#18191b";
+  var PROC_BUY = "rgba(0, 173, 127, 0.12)";
+  var PROC_SELL = "rgba(246, 70, 93, 0.12)";
+  var TAG_BUY = "#0d241d";
+  var TAG_SELL = "#29151a";
+  var installed2 = false;
+  var latest3 = null;
+  var restDepth3 = null;
+  var listeners4 = new Set;
+  var workerAsks = [];
+  var workerBids = [];
+  function num3(value) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  function textNum(value) {
+    return parseNumber(typeof value === "string" || typeof value === "number" ? value : null) ?? 0;
+  }
+  function detectSide(rows) {
+    const first = rows[0];
+    const last = rows[rows.length - 1];
+    const firstSum = textNum(first?.sum);
+    const lastSum = textNum(last?.sum);
+    if (firstSum > lastSum)
+      return "ask";
+    if (lastSum > firstSum)
+      return "bid";
+    const mid = nativeMidPrice();
+    if (mid > 0) {
+      const firstPrice = textNum(first?.price);
+      const lastPrice = textNum(last?.price);
+      if (Math.min(firstPrice, lastPrice) > mid)
+        return "ask";
+      if (Math.max(firstPrice, lastPrice) < mid)
+        return "bid";
+    }
+    return "ask";
+  }
+  function workerRowsToLevels(rows) {
+    if (!Array.isArray(rows))
+      return [];
+    const levels = [];
+    for (const row of rows) {
+      if (!row || typeof row !== "object")
+        continue;
+      const price = textNum(row.price);
+      const qty = textNum(row.amount);
+      const ratio = num3(row.ratio);
+      if (!(price > 0) || !(qty > 0))
+        continue;
+      levels.push([String(price), String(qty), ratio]);
+    }
+    return levels;
+  }
+  function publishWorker() {
+    if (!workerAsks.length || !workerBids.length)
+      return;
+    latest3 = { a: workerAsks, b: workerBids, at: Date.now(), source: "worker" };
+    restDepth3 = null;
+    for (const listener of listeners4)
+      listener();
+  }
+  function resetWorkerBook() {
+    workerAsks = [];
+    workerBids = [];
+  }
+  function installLbankDepthHook() {
+    if (installed2)
+      return;
+    if (typeof Worker === "undefined")
+      return;
+    installed2 = true;
+    try {
+      const proto = Worker.prototype;
+      const original = proto.postMessage;
+      if (typeof original !== "function")
+        return;
+      proto.postMessage = function patched(message, ...rest) {
+        try {
+          const payload = message;
+          if (payload && payload.type === "RENDER" && Array.isArray(payload.data?.rows)) {
+            const rows = payload.data.rows;
+            const levels = workerRowsToLevels(rows);
+            if (levels.length) {
+              const side = detectSide(rows);
+              if (side === "ask") {
+                workerAsks = levels.slice().reverse();
+              } else {
+                workerBids = levels.slice();
+              }
+              publishWorker();
+            }
+          }
+        } catch {}
+        return original.apply(this, [message, ...rest]);
+      };
+    } catch {}
+  }
+  var CSS3 = `
+:host { all: initial; display: block; height: 100%; }
+.panel {
+  box-sizing: border-box;
+  display: flex; flex-direction: column;
+  width: 100%; height: 100%;
+  background: #000000; color: #ffffff;
+  font: 12px/1.2 "HarmonyOS Sans", Inter, -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+  overflow: hidden; user-select: none;
+}
+.tabs {
+  box-sizing: border-box; flex: none;
+  display: flex; align-items: stretch; gap: 16px;
+  height: ${TAB_H}px; padding: 0 16px;
+  border-bottom: 1px solid ${BORDER};
+}
+.tab {
+  position: relative;
+  display: flex; align-items: center;
+  font-size: 14px; font-weight: 500;
+  color: ${MUTED2};
+}
+.tab.active { color: #ffffff; }
+.tab.active::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0;
+  height: 2px; background: #ffffff;
+}
+.tab.muted { cursor: default; pointer-events: none; }
+.ops {
+  box-sizing: border-box; flex: none;
+  display: flex; align-items: center; gap: 8px;
+  height: ${OPS_H}px; padding: 0 16px;
+}
+.ops .pair { color: #ffffff; font-size: 12px; }
+.ops .status { color: ${MUTED2}; font-size: 12px; }
+.ops .spacer { flex: 1; }
+.icon {
+  all: unset; cursor: pointer; padding: 0 3px;
+  color: ${MUTED2}; font-size: 13px; line-height: 1;
+}
+.icon:hover { color: #ffffff; }
+.head {
+  box-sizing: border-box; flex: none;
+  display: flex; align-items: center;
+  height: ${HEAD_H}px; padding: 6px 16px;
+  color: ${MUTED2}; font-size: 12px; line-height: 14px;
+}
+.head span:nth-child(1) { width: 69px; margin-right: 4px; }
+.head span:nth-child(2) { flex: 1; }
+.head span:nth-child(3) { width: 78px; margin-left: 6px; text-align: right; }
+.rows {
+  display: flex; flex-direction: column;
+  flex: 1 1 auto; min-height: 0; overflow: hidden;
+}
+.sells, .buys { display: flex; flex-direction: column; flex: 0 0 auto; }
+.row {
+  position: relative; box-sizing: border-box;
+  flex: 0 0 ${NATIVE_ROW_H}px; height: ${NATIVE_ROW_H}px;
+  display: grid; grid-template-columns: 112px 78px 1fr;
+  align-items: center; padding: 0 16px; overflow: hidden;
+  font-size: 12px; line-height: ${NATIVE_ROW_H}px;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.row .depth {
+  position: absolute; right: 0; top: 0; height: 100%;
+  z-index: 0; transition: width 0.15s ease-out;
+}
+.row.sell .depth { background: ${PROC_SELL}; }
+.row.buy .depth { background: ${PROC_BUY}; }
+.row .v { position: relative; z-index: 1; overflow: hidden; text-overflow: ellipsis; }
+.row .v.price { color: var(--tc-price, ${GOLD3}); }
+.row .v.qty { color: #ffffff; text-align: right; }
+.row .v.total { color: var(--tc-volume, ${GOLD3}); text-align: right; }
+.mid {
+  box-sizing: border-box; flex: none;
+  display: flex; align-items: center; gap: 8px;
+  height: ${MID_H3}px; padding: 0 16px;
+  font-variant-numeric: tabular-nums;
+}
+.mid .arrow {
+  width: 0; height: 0; flex: none;
+  border-left: 5px solid transparent; border-right: 5px solid transparent;
+}
+.mid.down .arrow { border-top: 8px solid ${SELL_COLOR3}; }
+.mid.up .arrow { border-bottom: 8px solid ${BUY_COLOR3}; }
+.mid .cur { font-size: 20px; font-weight: 500; line-height: 23px; }
+.mid.down .cur { color: ${SELL_COLOR3}; }
+.mid.up .cur { color: ${BUY_COLOR3}; }
+.mid .meta {
+  margin-left: auto; flex: none;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 1px;
+}
+.mid .approx { color: ${MUTED2}; font-size: 12px; line-height: 14px; }
+.mid .rate { color: ${MUTED2}; font-size: 11px; line-height: 13px; white-space: nowrap; }
+.foot {
+  box-sizing: border-box; flex: none;
+  height: ${FOOTER_H3}px; padding: 10px 16px 0;
+}
+.ratio { display: flex; align-items: center; height: 20px; }
+.ratio .label {
+  width: 20px; height: 20px; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px;
+}
+.ratio .label.buy { background: ${TAG_BUY}; color: ${BUY_COLOR3}; }
+.ratio .label.sell { background: ${TAG_SELL}; color: ${SELL_COLOR3}; }
+.ratio .bars { flex: 1; display: flex; align-items: center; height: 20px; }
+.ratio .bar {
+  position: relative; height: 20px;
+  display: flex; align-items: center; overflow: hidden;
+  font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.ratio .bar.buy { padding-left: 6px; background: rgba(0, 173, 127, 0.20); color: ${BUY_COLOR3}; }
+.ratio .bar.sell { padding: 0 6px; justify-content: flex-end; background: rgba(219, 66, 107, 0.20); color: ${SELL_COLOR3}; }
+`;
+  function lbankPriceText(value, config) {
+    const full = formatIdr(value, { mode: "full", prefix: config.prefix, precision: "price" });
+    const compact = formatIdr(value, { mode: "compact", prefix: config.prefix });
+    if (config.priceMode === "compact")
+      return compact;
+    if (config.priceMode === "auto")
+      return full.length <= 15 ? full : compact;
+    return config.fit && full.length > 15 ? compact : full;
+  }
+  function lbankVolumeText(value, config) {
+    const full = formatIdr(value, { mode: "full", prefix: config.prefix });
+    const compact = formatIdr(value, { mode: "compact", compactDecimals: 2, prefix: config.prefix });
+    if (config.volumeMode === "compact")
+      return compact;
+    if (config.volumeMode === "auto")
+      return full.length <= 11 ? full : compact;
+    return config.fit && full.length > 11 ? compact : full;
+  }
+  var plainUsdt3 = (value) => {
+    const fixed = Math.abs(value) >= 1;
+    return value.toLocaleString("en-US", {
+      minimumFractionDigits: fixed ? 2 : 0,
+      maximumFractionDigits: fixed ? 2 : 8
+    });
+  };
+  function nativeMidPrice() {
+    const el = document.querySelector("#orderbook_container .symbol-price .last-price");
+    const value = parseNumber(el?.textContent ?? "");
+    return value && value > 0 ? value : 0;
+  }
+  function nativeMidUp() {
+    const el = document.querySelector("#orderbook_container .symbol-price .last-price");
+    if (!el)
+      return null;
+    const cls = typeof el.className === "string" ? el.className : "";
+    const tokens = cls.split(/\s+/);
+    if (tokens.includes("up"))
+      return true;
+    if (tokens.includes("down"))
+      return false;
+    return null;
+  }
+  function ratioFromLevels(depth) {
+    const ask = depth.a.slice(0, 20).reduce((sum, [, qty]) => sum + num3(qty), 0);
+    const bid = depth.b.slice(0, 20).reduce((sum, [, qty]) => sum + num3(qty), 0);
+    if (ask === 0 && bid === 0)
+      return 50;
+    return Math.max(1, Math.min(99, Math.round(bid / (ask + bid) * 100)));
+  }
+  function convertSide3(levels, rate, side, limit, config) {
+    const top = levels.slice(0, Math.max(1, limit));
+    const totalQty = top.reduce((sum, [, qty]) => sum + num3(qty), 0);
+    let cumulative = 0;
+    const rows = top.map(([priceRaw, qtyRaw, ratio]) => {
+      const price = num3(priceRaw);
+      const qty = num3(qtyRaw);
+      const priceIdr = price * rate;
+      const levelIdr = qty * priceIdr;
+      cumulative += levelIdr;
+      return {
+        price: lbankPriceText(priceIdr, config),
+        qty: lbankVolumeText(levelIdr, config),
+        total: lbankVolumeText(cumulative, config),
+        pct: ratio !== undefined && Number.isFinite(ratio) && ratio > 0 ? Math.min(100, ratio * 100) : totalQty > 0 ? Math.min(100, qty / totalQty * 100) : 0
+      };
+    });
+    return side === "sell" ? rows.reverse() : rows;
+  }
+  function mountLbankBook(options) {
+    const host = document.createElement("section");
+    host.id = "tradecat-book-host";
+    host.className = "trading_block horizontal";
+    host.setAttribute("data-tradecat-block", "book");
+    const shadow = host.attachShadow({ mode: "open" });
+    const style = document.createElement("style");
+    style.textContent = CSS3;
+    const panel = document.createElement("div");
+    panel.className = "panel";
+    panel.innerHTML = `
+    <div class="tabs">
+      <span class="tab active">Converted IDR</span>
+      <span class="tab muted" title="Use the native panel for recent trades">Trades</span>
+    </div>
+    <div class="ops">
+      <span class="pair">—</span>
+      <span class="status">waiting…</span>
+      <span class="spacer"></span>
+      <button class="icon" data-act="refresh" title="Refresh depth">↻</button>
+    </div>
+    <div class="head"><span>Price (IDR)</span><span>Qty (IDR)</span><span>Total (IDR)</span></div>
+    <div class="rows">
+      <div class="sells"></div>
+      <div class="mid down">
+        <span class="arrow"></span>
+        <span class="cur">—</span>
+        <span class="meta"><span class="approx"></span><span class="rate"></span></span>
+      </div>
+      <div class="buys"></div>
+    </div>
+    <div class="foot">
+      <div class="ratio">
+        <span class="label buy">B</span>
+        <div class="bars"><div class="bar buy"><span class="buy-pct">50%</span></div><div class="bar sell"><span class="sell-pct">50%</span></div></div>
+        <span class="label sell">S</span>
+      </div>
+    </div>`;
+    shadow.append(style, panel);
+    const $ = (selector) => panel.querySelector(selector);
+    const pairEl = $(".ops .pair");
+    const statusEl = $(".ops .status");
+    const rateEl = $(".mid .rate");
+    const sellEl = $(".sells");
+    const buyEl = $(".buys");
+    const midEl = $(".mid");
+    const footEl = $(".foot");
+    const curEl = $(".mid .cur");
+    const approxEl = $(".mid .approx");
+    const buyBarEl = $(".ratio .bar.buy");
+    const sellBarEl = $(".ratio .bar.sell");
+    const buyPctEl = $(".ratio .buy-pct");
+    const sellPctEl = $(".ratio .sell-pct");
+    const sellRows = Array.from({ length: MAX_ROWS3 }, () => makeRow("sell"));
+    const buyRows = Array.from({ length: MAX_ROWS3 }, () => makeRow("buy"));
+    sellEl.append(...sellRows.map((row) => row.el));
+    buyEl.append(...buyRows.map((row) => row.el));
+    let stopped = false;
+    let scheduled = false;
+    let pollTimer = null;
+    let fallbackTimer = null;
+    let layoutTimer = null;
+    let base = "";
+    let quote = "";
+    let perSide = 10;
+    let lastMid = 0;
+    let layoutBook = null;
+    let bookNaturalWidth = 0;
+    let bookOriginalFlex = "";
+    let panelWidth = 0;
+    function makeRow(kind) {
+      const el = document.createElement("div");
+      el.className = `row ${kind}`;
+      const depth = document.createElement("div");
+      depth.className = "depth";
+      const price = document.createElement("span");
+      price.className = "v price";
+      const qty = document.createElement("span");
+      qty.className = "v qty";
+      const total = document.createElement("span");
+      total.className = "v total";
+      el.append(depth, price, qty, total);
+      return { el, depth, price, qty, total };
+    }
+    const setRatio = (buyPct) => {
+      const sellPct = 100 - buyPct;
+      buyBarEl.style.flex = `${buyPct} 1 0%`;
+      sellBarEl.style.flex = `${sellPct} 1 0%`;
+      buyPctEl.textContent = `${buyPct}%`;
+      sellPctEl.textContent = `${sellPct}%`;
+    };
+    const writeSide = (rows, converted) => {
+      rows.forEach((row, index) => {
+        const data = index < perSide ? converted[index] : undefined;
+        if (!data) {
+          row.el.style.display = "none";
+          return;
+        }
+        row.el.style.display = "grid";
+        row.price.textContent = data.price;
+        row.qty.textContent = data.qty;
+        row.total.textContent = data.total;
+        row.depth.style.width = `${data.pct}%`;
+        row.el.title = `${data.price} · ${data.qty} · ${data.total}`;
+      });
+    };
+    const render = () => {
+      if (stopped)
+        return;
+      const depth = latest3 ?? restDepth3;
+      const rate = currentRate().rate;
+      const config = options.getConfig();
+      panel.style.setProperty("--tc-price", config.priceColor || GOLD3);
+      panel.style.setProperty("--tc-volume", config.volumeColor || GOLD3);
+      pairEl.textContent = base && quote ? `${base}/${quote}` : "—";
+      rateEl.textContent = rate > 0 ? `1 USDT = ${formatIdr(rate, { mode: "full", prefix: "Rp. " })}` : "rate not set";
+      statusEl.textContent = latest3 ? "live worker" : restDepth3 ? "rest poll" : "waiting…";
+      if (!depth || rate <= 0) {
+        for (const row of [...sellRows, ...buyRows])
+          row.el.style.display = "none";
+        curEl.textContent = "—";
+        approxEl.textContent = "";
+        setRatio(50);
+        return;
+      }
+      writeSide(sellRows, convertSide3(depth.a, rate, "sell", perSide, config));
+      writeSide(buyRows, convertSide3(depth.b, rate, "buy", perSide, config));
+      setRatio(ratioFromLevels(depth));
+      const nativeMid = nativeMidPrice();
+      const bestAsk = num3(depth.a[0]?.[0]);
+      const bestBid = num3(depth.b[0]?.[0]);
+      const midUsdt = nativeMid || (bestAsk && bestBid ? (bestAsk + bestBid) / 2 : bestAsk || bestBid);
+      const nativeUp = nativeMidUp();
+      const up = nativeUp === null ? midUsdt >= lastMid : nativeUp;
+      if (midUsdt > 0)
+        lastMid = midUsdt;
+      midEl.classList.toggle("up", up);
+      midEl.classList.toggle("down", !up);
+      curEl.textContent = midUsdt > 0 ? lbankPriceText(midUsdt * rate, config) : "—";
+      approxEl.textContent = midUsdt > 0 ? `≈ ${plainUsdt3(midUsdt)} USDT` : "";
+    };
+    const schedule = () => {
+      if (scheduled || stopped)
+        return;
+      scheduled = true;
+      requestAnimationFrame(() => {
+        scheduled = false;
+        render();
+      });
+    };
+    const stopPolling = () => {
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+      if (fallbackTimer) {
+        clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
+    };
+    const onDepth = () => {
+      if (latest3)
+        stopPolling();
+      schedule();
+    };
+    const loadRest = async () => {
+      if (stopped || !base || !quote || latest3)
+        return;
+      try {
+        const symbol = `${base}_${quote}`.toLowerCase();
+        const body = await requestJson(`${REST_URL2}?symbol=${encodeURIComponent(symbol)}&size=${MAX_REST_LEVELS}`, 1e4);
+        if (String(body?.result) !== "true" || latest3)
+          return;
+        const asks = Array.isArray(body?.data?.asks) ? body.data.asks : [];
+        const bids = Array.isArray(body?.data?.bids) ? body.data.bids : [];
+        const a = asks.map((row) => Array.isArray(row) ? [String(row[0]), String(row[1])] : null).filter((row) => row !== null && num3(row[0]) > 0 && num3(row[1]) > 0);
+        const b = bids.map((row) => Array.isArray(row) ? [String(row[0]), String(row[1])] : null).filter((row) => row !== null && num3(row[0]) > 0 && num3(row[1]) > 0);
+        if (!a.length && !b.length)
+          return;
+        restDepth3 = { a, b, at: Date.now(), source: "rest" };
+        schedule();
+      } catch {}
+    };
+    const startFallback = () => {
+      if (pollTimer || latest3 || stopped)
+        return;
+      loadRest();
+      pollTimer = setInterval(() => {
+        if (!latest3)
+          loadRest();
+      }, POLL_INTERVAL_MS3);
+    };
+    const restoreBook = () => {
+      if (!layoutBook)
+        return;
+      if (layoutBook.isConnected)
+        layoutBook.style.flex = bookOriginalFlex;
+      layoutBook = null;
+      bookNaturalWidth = 0;
+      bookOriginalFlex = "";
+    };
+    const hidePanel = () => {
+      host.style.display = "none";
+      restoreBook();
+    };
+    const otherBlocksMinWidth = (row, book) => {
+      let total = 0;
+      for (const child of Array.from(row.children)) {
+        if (!(child instanceof HTMLElement) || child === book || child === host)
+          continue;
+        if (getComputedStyle(child).display === "none")
+          continue;
+        const min = parseFloat(getComputedStyle(child).minWidth);
+        total += Number.isFinite(min) ? min : 0;
+      }
+      return total;
+    };
+    const applyLayout = () => {
+      const book = document.querySelector('[data-block-id="order-book"]');
+      const row = book?.parentElement ?? null;
+      if (!book || !row) {
+        hidePanel();
+        return false;
+      }
+      if (book !== layoutBook) {
+        restoreBook();
+        layoutBook = book;
+        bookOriginalFlex = book.style.flex;
+        const attached = host.isConnected;
+        const previousDisplay = host.style.display;
+        if (attached)
+          host.style.display = "none";
+        bookNaturalWidth = book.getBoundingClientRect().width;
+        if (attached)
+          host.style.display = previousDisplay;
+      }
+      if (!(bookNaturalWidth > 0))
+        bookNaturalWidth = book.getBoundingClientRect().width;
+      if (!(bookNaturalWidth > 0)) {
+        hidePanel();
+        return false;
+      }
+      const rowWidth = row.clientWidth;
+      const chart = document.querySelector('[data-block-id="chart"]');
+      const nestedChart = chart && chart.parentElement !== row ? MIN_CHART_WIDTH2 : 0;
+      const othersMin = Math.max(MIN_CHART_WIDTH2, otherBlocksMinWidth(row, book) + nestedChart);
+      const panelWant = Math.max(MIN_PANEL_WIDTH2, Math.min(MAX_PANEL_WIDTH, bookNaturalWidth));
+      const needed = othersMin + panelWant + bookNaturalWidth + 8;
+      if (rowWidth < needed) {
+        hidePanel();
+        return false;
+      }
+      panelWidth = Math.min(panelWant, rowWidth - othersMin - bookNaturalWidth - 8);
+      if (panelWidth < MIN_PANEL_WIDTH2) {
+        hidePanel();
+        return false;
+      }
+      const bookFlex = `0 0 ${Math.round(bookNaturalWidth)}px`;
+      if (book.style.flex !== bookFlex)
+        book.style.flex = bookFlex;
+      host.style.flex = `0 0 ${Math.round(panelWidth)}px`;
+      host.style.minWidth = `${MIN_PANEL_WIDTH2}px`;
+      host.style.minHeight = "0";
+      host.style.display = "";
+      if (host.parentElement !== row || host.previousElementSibling !== book) {
+        book.after(host);
+      }
+      return true;
+    };
+    const updateRowCount = () => {
+      const ask = document.querySelector("#orderbook_container .orderlist.asks canvas");
+      const bid = document.querySelector("#orderbook_container .orderlist.bids canvas");
+      const askRect = ask?.getBoundingClientRect() ?? null;
+      const bidRect = bid?.getBoundingClientRect() ?? null;
+      const nativeRows = askRect ? Math.max(1, Math.round(askRect.height / NATIVE_ROW_H)) : 10;
+      let midHeight = MID_H3;
+      let bottomPad = BOTTOM_PAD;
+      if (askRect && bidRect) {
+        const gap = bidRect.top - askRect.bottom;
+        if (gap > 20 && gap < 80)
+          midHeight = gap;
+      }
+      const ratioBar = document.querySelector(".orderbook_buy_sell_ratio");
+      const book = document.querySelector('[data-block-id="order-book"]');
+      const ratioRect = ratioBar?.getBoundingClientRect() ?? null;
+      const bookRect = book?.getBoundingClientRect() ?? null;
+      if (ratioRect && bookRect)
+        bottomPad = Math.max(0, bookRect.bottom - ratioRect.bottom);
+      midEl.style.height = `${midHeight}px`;
+      footEl.style.marginBottom = `${bottomPad}px`;
+      const available = host.getBoundingClientRect().height;
+      const fit = Math.max(1, Math.round((available - TAB_H - OPS_H - HEAD_H - FOOTER_H3 - midHeight - bottomPad) / (NATIVE_ROW_H * 2)));
+      perSide = Math.max(1, Math.min(MAX_ROWS3, nativeRows, fit));
+    };
+    const layout = () => {
+      if (stopped)
+        return;
+      if (!applyLayout())
+        return;
+      updateRowCount();
+      render();
+    };
+    const syncPair = () => {
+      const pair = currentPair();
+      if (!pair) {
+        host.style.display = "none";
+        base = "";
+        quote = "";
+        latest3 = null;
+        restDepth3 = null;
+        resetWorkerBook();
+        stopPolling();
+        return;
+      }
+      if (pair.base === base && pair.quote === quote)
+        return;
+      base = pair.base;
+      quote = pair.quote;
+      latest3 = null;
+      restDepth3 = null;
+      lastMid = 0;
+      resetWorkerBook();
+      stopPolling();
+      fallbackTimer = setTimeout(startFallback, FALLBACK_DELAY_MS2);
+      schedule();
+    };
+    panel.addEventListener("click", (event) => {
+      const target = event.target.closest("[data-act]");
+      if (!target)
+        return;
+      const action = target.dataset["act"];
+      if (action === "refresh") {
+        latest3 = null;
+        restDepth3 = null;
+        resetWorkerBook();
+        stopPolling();
+        loadRest();
+        fallbackTimer = setTimeout(startFallback, FALLBACK_DELAY_MS2);
+        schedule();
+      }
+    });
+    const mount = () => {
+      if (!document.body) {
+        requestAnimationFrame(mount);
+        return;
+      }
+      document.body.appendChild(host);
+      syncPair();
+      layout();
+      listeners4.add(onDepth);
+      window.addEventListener("resize", layout, { passive: true });
+      window.addEventListener("scroll", layout, { passive: true, capture: true });
+      layoutTimer = setInterval(layout, 600);
+      fallbackTimer = setTimeout(startFallback, FALLBACK_DELAY_MS2);
+      schedule();
+    };
+    mount();
+    return {
+      refresh: () => {
+        syncPair();
+        layout();
+        schedule();
+      },
+      destroy: () => {
+        stopped = true;
+        listeners4.delete(onDepth);
+        window.removeEventListener("resize", layout);
+        window.removeEventListener("scroll", layout, { capture: true });
+        stopPolling();
+        if (layoutTimer)
+          clearInterval(layoutTimer);
+        restoreBook();
+        host.remove();
+      },
+      describe: () => {
+        const depth = latest3 ?? restDepth3;
+        const rows = depth ? Math.min(depth.a.length, perSide) + Math.min(depth.b.length, perSide) : 0;
+        const sample = sellRows[Math.max(0, perSide - 1)]?.el.textContent?.trim().replace(/\s+/g, " ") ?? "";
+        return { adapter: "lbank:converted-book", rows, sample: sample ? [sample] : [] };
+      }
+    };
+  }
+
   // src/lib/simple.ts
   var POS_KEY2 = "ui.simple.pos";
   var COLLAPSE_KEY2 = "ui.simple.collapsed";
   var FEE_TTL = 10 * 60 * 1000;
   var TICKER_MS = 15000;
-  var CSS3 = `
+  var CSS4 = `
 :host { all: initial; }
 .panel {
   position: fixed;
@@ -3286,7 +3997,7 @@ coin:
     host.id = "tradecat-simple-host";
     const shadow = host.attachShadow({ mode: "open" });
     const style = document.createElement("style");
-    style.textContent = CSS3;
+    style.textContent = CSS4;
     const panel = document.createElement("div");
     panel.className = "panel";
     panel.innerHTML = `
@@ -3510,7 +4221,7 @@ coin:
   var CACHE_TTL = 10 * 60 * 1000;
   var CACHE_PREFIX = "coininfo.v3";
   var cacheKey = (site, coin) => `${CACHE_PREFIX}.${site}.${coin}`;
-  var num3 = (value) => {
+  var num4 = (value) => {
     if (value === null || value === undefined || value === "")
       return null;
     const parsed = Number(value);
@@ -3557,10 +4268,10 @@ coin:
         withdraw: !asBool(raw?.is_withdraw_disabled, false),
         depositDelayed: false,
         withdrawDelayed: false,
-        fee: num3(raw?.withdraw_txfee ?? raw?.withdraw_fee),
-        feePercent: num3(raw?.withdraw_fee_percent ?? raw?.withdraw_percent),
-        minWithdraw: num3(raw?.withdraw_amount_mini ?? raw?.withdraw_min),
-        maxWithdraw: num3(raw?.withdraw_amount_maxi ?? raw?.withdraw_max)
+        fee: num4(raw?.withdraw_txfee ?? raw?.withdraw_fee),
+        feePercent: num4(raw?.withdraw_fee_percent ?? raw?.withdraw_percent),
+        minWithdraw: num4(raw?.withdraw_amount_mini ?? raw?.withdraw_min),
+        maxWithdraw: num4(raw?.withdraw_amount_maxi ?? raw?.withdraw_max)
       });
     }
     for (const raw of listOf(chainsRaw)) {
@@ -3577,8 +4288,8 @@ coin:
         withdrawDelayed: asBool(raw?.withdraw_delayed, false),
         fee: null,
         feePercent: null,
-        minWithdraw: num3(raw?.withdraw_amount_min ?? raw?.withdraw_min),
-        maxWithdraw: num3(raw?.withdraw_amount_max ?? raw?.withdraw_max)
+        minWithdraw: num4(raw?.withdraw_amount_min ?? raw?.withdraw_min),
+        maxWithdraw: num4(raw?.withdraw_amount_max ?? raw?.withdraw_max)
       });
     }
     return {
@@ -3619,10 +4330,10 @@ coin:
         withdraw: asBool(raw?.enableWithdraw ?? raw?.withdrawEnable ?? raw?.withdraw_enable, true),
         depositDelayed: asBool(raw?.depositDelayed ?? raw?.deposit_delayed, false),
         withdrawDelayed: asBool(raw?.withdrawDelayed ?? raw?.withdraw_delayed, false),
-        fee: num3(raw?.withdrawFee ?? raw?.withdraw_fee ?? raw?.fee),
-        feePercent: num3(raw?.withdrawFeePercent ?? raw?.withdrawPercent ?? raw?.withdraw_percent),
-        minWithdraw: num3(raw?.withdrawMin ?? raw?.withdraw_min ?? raw?.minWithdraw),
-        maxWithdraw: num3(raw?.withdrawMax ?? raw?.withdraw_max ?? raw?.maxWithdraw)
+        fee: num4(raw?.withdrawFee ?? raw?.withdraw_fee ?? raw?.fee),
+        feePercent: num4(raw?.withdrawFeePercent ?? raw?.withdrawPercent ?? raw?.withdraw_percent),
+        minWithdraw: num4(raw?.withdrawMin ?? raw?.withdraw_min ?? raw?.minWithdraw),
+        maxWithdraw: num4(raw?.withdrawMax ?? raw?.withdraw_max ?? raw?.maxWithdraw)
       });
     }
     return {
@@ -3630,7 +4341,7 @@ coin:
       deposit: coinsDeposit(chains, asBool(data?.enableDeposit, true)),
       withdraw: coinsWithdraw(chains, asBool(data?.enableWithdraw, true)),
       chains,
-      priceUsdt: num3(data?.currencyPrice ?? data?.currency_price),
+      priceUsdt: num4(data?.currencyPrice ?? data?.currency_price),
       source: "mexc:currency/v3",
       updatedAt: Date.now(),
       needsLogin: false
@@ -3663,10 +4374,10 @@ coin:
         withdraw: asBool(raw?.withdrawEnable ?? raw?.withdraw_enable, true),
         depositDelayed: asBool(raw?.depositDelayed ?? raw?.deposit_delayed, false),
         withdrawDelayed: asBool(raw?.withdrawDelayed ?? raw?.withdraw_delayed, false),
-        fee: num3(raw?.withdrawFee ?? raw?.withdraw_fee),
+        fee: num4(raw?.withdrawFee ?? raw?.withdraw_fee),
         feePercent: null,
-        minWithdraw: num3(raw?.withdrawMin ?? raw?.withdraw_min),
-        maxWithdraw: num3(raw?.withdrawMax ?? raw?.withdraw_max)
+        minWithdraw: num4(raw?.withdrawMin ?? raw?.withdraw_min),
+        maxWithdraw: num4(raw?.withdrawMax ?? raw?.withdraw_max)
       });
     }
     return {
@@ -3707,10 +4418,10 @@ coin:
         withdraw: asBool(raw?.isWithdrawEnabled ?? raw?.withdrawEnabled, true),
         depositDelayed: false,
         withdrawDelayed: false,
-        fee: num3(raw?.withdrawMinFee ?? raw?.withdrawalMinFee ?? raw?.withdrawFee),
+        fee: num4(raw?.withdrawMinFee ?? raw?.withdrawalMinFee ?? raw?.withdrawFee),
         feePercent: null,
-        minWithdraw: num3(raw?.withdrawMinSize ?? raw?.withdrawalMinSize),
-        maxWithdraw: num3(raw?.withdrawMaxSize ?? raw?.withdrawalMaxSize)
+        minWithdraw: num4(raw?.withdrawMinSize ?? raw?.withdrawalMinSize),
+        maxWithdraw: num4(raw?.withdrawMaxSize ?? raw?.withdrawalMaxSize)
       });
     }
     return {
@@ -3754,10 +4465,10 @@ coin:
         withdraw: asBool(raw?.chainWithdraw ?? raw?.withdrawEnable, true),
         depositDelayed: false,
         withdrawDelayed: false,
-        fee: num3(raw?.withdrawFee ?? raw?.withdraw_fee),
+        fee: num4(raw?.withdrawFee ?? raw?.withdraw_fee),
         feePercent: null,
-        minWithdraw: num3(raw?.withdrawMin ?? raw?.withdraw_min),
-        maxWithdraw: num3(raw?.withdrawMax ?? raw?.withdraw_max)
+        minWithdraw: num4(raw?.withdrawMin ?? raw?.withdraw_min),
+        maxWithdraw: num4(raw?.withdrawMax ?? raw?.withdraw_max)
       });
     }
     return {
@@ -3815,10 +4526,10 @@ coin:
         withdraw: asBool(raw?.canWd ?? raw?.withdrawEnable, true),
         depositDelayed: false,
         withdrawDelayed: false,
-        fee: num3(raw?.fee ?? raw?.withdrawFee),
+        fee: num4(raw?.fee ?? raw?.withdrawFee),
         feePercent: null,
-        minWithdraw: num3(raw?.minWd ?? raw?.withdrawMin),
-        maxWithdraw: num3(raw?.maxWd ?? raw?.withdrawMax)
+        minWithdraw: num4(raw?.minWd ?? raw?.withdrawMin),
+        maxWithdraw: num4(raw?.maxWd ?? raw?.withdrawMax)
       });
     }
     return {
@@ -3861,10 +4572,10 @@ coin:
         withdraw: asBool(raw?.withdrawable ?? raw?.withdrawEnable, true),
         depositDelayed: false,
         withdrawDelayed: false,
-        fee: num3(raw?.withdrawFee ?? raw?.withdraw_fee),
+        fee: num4(raw?.withdrawFee ?? raw?.withdraw_fee),
         feePercent: null,
-        minWithdraw: num3(raw?.minWithdrawAmount ?? raw?.minWithdraw ?? raw?.withdrawMin),
-        maxWithdraw: num3(raw?.maxWithdrawAmount ?? raw?.maxWithdraw ?? raw?.withdrawMax)
+        minWithdraw: num4(raw?.minWithdrawAmount ?? raw?.minWithdraw ?? raw?.withdrawMin),
+        maxWithdraw: num4(raw?.maxWithdrawAmount ?? raw?.maxWithdraw ?? raw?.withdrawMax)
       });
     }
     return {
@@ -3874,6 +4585,68 @@ coin:
       chains,
       priceUsdt: null,
       source: "bitget:spot/public/coins",
+      updatedAt: Date.now(),
+      needsLogin: false
+    };
+  }
+  function lbankInfoFrom(depositBody, withdrawBody, coin) {
+    const symbol = coin.toLowerCase();
+    const depositData = depositBody?.data ?? null;
+    const withdrawRows = String(withdrawBody?.result) === "true" && Array.isArray(withdrawBody?.data) ? withdrawBody.data.filter((row) => String(row?.assetCode ?? "").toLowerCase() === symbol) : [];
+    const chains = [];
+    const byName = new Map;
+    for (const raw of listOf(depositData?.chainList)) {
+      const name = chainNameOf(raw);
+      if (!name || byName.has(name))
+        continue;
+      const reason = String(raw?.depositCloseReason ?? "").trim();
+      const chain = {
+        name,
+        deposit: asBool(raw?.depositEnabled, true) && !reason,
+        withdraw: true,
+        depositDelayed: false,
+        withdrawDelayed: false,
+        fee: null,
+        feePercent: null,
+        minWithdraw: null,
+        maxWithdraw: null
+      };
+      byName.set(name, chain);
+      chains.push(chain);
+    }
+    for (const raw of listOf(withdrawRows)) {
+      const name = chainNameOf({ chain: raw?.chain, network: raw?.chain });
+      if (!name)
+        continue;
+      let chain = byName.get(name);
+      if (!chain) {
+        chain = {
+          name,
+          deposit: true,
+          withdraw: true,
+          depositDelayed: false,
+          withdrawDelayed: false,
+          fee: null,
+          feePercent: null,
+          minWithdraw: null,
+          maxWithdraw: null
+        };
+        byName.set(name, chain);
+        chains.push(chain);
+      }
+      chain.withdraw = asBool(raw?.canWithDraw, true);
+      chain.fee = num4(raw?.fee);
+      chain.minWithdraw = num4(raw?.min);
+    }
+    const deposit = chains.length ? coinsDeposit(chains) : asBool(depositData?.depositEnabled, true);
+    const withdraw = chains.length ? coinsWithdraw(chains) : true;
+    return {
+      coin,
+      deposit,
+      withdraw,
+      chains,
+      priceUsdt: null,
+      source: withdrawRows.length ? "lbank:withdrawConfigs + deposit/chains" : "lbank:deposit/chains",
       updatedAt: Date.now(),
       needsLogin: false
     };
@@ -3893,6 +4666,9 @@ coin:
   var okxTickerUrl = (coin) => `https://www.okx.com/api/v5/market/ticker?instId=${encodeURIComponent(coin)}-USDT`;
   var bitgetCoinUrl = (coin) => `https://api.bitget.com/api/v2/spot/public/coins?coin=${encodeURIComponent(coin)}`;
   var bitgetTickerUrl = (coin) => `https://api.bitget.com/api/v2/spot/market/tickers?symbol=${encodeURIComponent(coin)}USDT`;
+  var lbankWithdrawUrl = (coin) => `https://api.lbkex.com/v2/withdrawConfigs.do?assetCode=${encodeURIComponent(coin.toLowerCase())}`;
+  var lbankDepositUrl = (coin) => `https://www.lbank.com/lbk-api/coin-wallet-center/wallet/deposit/chains?assetCode=${encodeURIComponent(coin.toUpperCase())}`;
+  var lbankTickerUrl = (coin) => `https://api.lbkex.com/v2/ticker.do?symbol=${encodeURIComponent(`${coin.toLowerCase()}_usdt`)}`;
   async function gateFeeBody(coin) {
     if (typeof fetch !== "function")
       throw new Error("fetch unavailable");
@@ -3933,7 +4709,7 @@ coin:
       const rows = await requestJson(gateTickerUrl(coin), 8000);
       const pair = `${coin.toUpperCase()}_USDT`;
       const row = Array.isArray(rows) ? rows.find((item) => String(item?.currency_pair).toUpperCase() === pair) : null;
-      return num3(row?.last);
+      return num4(row?.last);
     } catch {
       return null;
     }
@@ -3941,7 +4717,7 @@ coin:
   async function mexcPriceUsdt(coin) {
     try {
       const raw = await requestJson(mexcTickerUrl(coin), 8000);
-      return num3(raw?.price);
+      return num4(raw?.price);
     } catch {
       return null;
     }
@@ -3949,7 +4725,7 @@ coin:
   async function binancePriceUsdt(coin) {
     try {
       const raw = await requestJson(binanceTickerUrl(coin), 8000);
-      return num3(raw?.price);
+      return num4(raw?.price);
     } catch {
       return null;
     }
@@ -3957,7 +4733,7 @@ coin:
   async function kucoinPriceUsdt(coin) {
     try {
       const raw = await requestJson(kucoinTickerUrl(coin), 8000);
-      return num3(raw?.data?.price);
+      return num4(raw?.data?.price);
     } catch {
       return null;
     }
@@ -3965,7 +4741,7 @@ coin:
   async function bybitPriceUsdt(coin) {
     try {
       const raw = await requestJson(bybitTickerUrl(coin), 8000);
-      return num3(raw?.result?.list?.[0]?.lastPrice);
+      return num4(raw?.result?.list?.[0]?.lastPrice);
     } catch {
       return null;
     }
@@ -3973,7 +4749,7 @@ coin:
   async function okxPriceUsdt(coin) {
     try {
       const raw = await requestJson(okxTickerUrl(coin), 8000);
-      return num3(raw?.data?.[0]?.last);
+      return num4(raw?.data?.[0]?.last);
     } catch {
       return null;
     }
@@ -3981,7 +4757,17 @@ coin:
   async function bitgetPriceUsdt(coin) {
     try {
       const raw = await requestJson(bitgetTickerUrl(coin), 8000);
-      return num3(raw?.data?.[0]?.lastPr);
+      return num4(raw?.data?.[0]?.lastPr);
+    } catch {
+      return null;
+    }
+  }
+  async function lbankPriceUsdt(coin) {
+    if (coin.toUpperCase() === "USDT")
+      return 1;
+    try {
+      const raw = await requestJson(lbankTickerUrl(coin), 8000);
+      return num4(raw?.data?.[0]?.ticker?.latest);
     } catch {
       return null;
     }
@@ -4152,13 +4938,39 @@ coin:
       setStored(cacheKey(site, coin), info);
       return info;
     }
+    if (site === "lbank") {
+      let depositBody = null;
+      let withdrawBody = null;
+      let answered = false;
+      try {
+        withdrawBody = await requestJson(lbankWithdrawUrl(coin));
+        answered = true;
+      } catch (error) {
+        log("lbank withdrawConfigs failed", error);
+      }
+      try {
+        depositBody = await requestJson(lbankDepositUrl(coin));
+        answered = true;
+      } catch (error) {
+        log("lbank deposit/chains failed", error);
+      }
+      if (!answered)
+        return unavailable(coin, "LBank asset API unreachable");
+      const info = lbankInfoFrom(depositBody, withdrawBody, coin);
+      if (!info.chains.length && !info.error)
+        info.error = "Coin is not listed on LBank";
+      if (info.priceUsdt == null)
+        info.priceUsdt = await lbankPriceUsdt(coin);
+      setStored(cacheKey(site, coin), info);
+      return info;
+    }
     return unavailable(coin, "Unsupported site");
   }
 
   // src/lib/panel.ts
   var POS_KEY3 = "ui.panel.pos";
   var COLLAPSE_KEY3 = "ui.panel.collapsed";
-  var CSS4 = `
+  var CSS5 = `
 :host { all: initial; }
 .panel {
   position: fixed;
@@ -4268,7 +5080,7 @@ coin:
     host.id = "tradecat-panel-host";
     const shadow = host.attachShadow({ mode: "open" });
     const style = document.createElement("style");
-    style.textContent = CSS4;
+    style.textContent = CSS5;
     const panel = document.createElement("div");
     panel.className = "panel";
     panel.innerHTML = `
@@ -4528,7 +5340,7 @@ coin:
   }
 
   // src/main.ts
-  function num4(key, fallback) {
+  function num5(key, fallback) {
     const raw = getStored(key, fallback);
     const value = Number(raw);
     return Number.isFinite(value) ? value : fallback;
@@ -4620,7 +5432,7 @@ coin:
     const site = detectSite();
     initRate();
     const simple = isSimpleSite(site) ? mountSimpleHud({ getConfig: () => ({ position: panelConfig().position }) }) : null;
-    const apiBook = usesApiBook(site) ? site === "okx" ? mountOkxBook() : mountBybitBook() : null;
+    const apiBook = usesApiBook(site) ? site === "okx" ? mountOkxBook() : site === "lbank" ? mountLbankBook({ getConfig: orderbookConfig }) : mountBybitBook() : null;
     const orderbook = simple || apiBook ? null : startOrderbook({ site, getRate: rateValue, getConfig: orderbookConfig });
     const describe = () => orderbook ? describeOrderbook(site) : simple ? simple.describe() : apiBook.describe();
     const rescan = () => {
@@ -4637,9 +5449,9 @@ coin:
     const panel = panelConfig().enabled && !simple ? mountPanel({ site, getConfig: panelConfig }) : null;
     onRateChange(rescan);
     getUsdtIdrRate({
-      ttlHours: num4("idr.ttlHours", 6),
+      ttlHours: num5("idr.ttlHours", 6),
       enableNetwork: bool("idr.enableNetworkRate", false),
-      fallbackRate: num4("idr.fallbackRate", 18000)
+      fallbackRate: num5("idr.fallbackRate", 18000)
     }).then((snapshot) => {
       log(`site=${site} rate=${snapshot.rate} (${snapshot.source})`);
     });
@@ -4673,8 +5485,11 @@ coin:
       }
     });
   }
-  if (detectSite() === "bybit")
+  var earlySite = detectSite();
+  if (earlySite === "bybit")
     installBybitDepthHook();
+  if (earlySite === "lbank")
+    installLbankDepthHook();
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", () => void boot(), { once: true });
   } else {

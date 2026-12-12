@@ -14,6 +14,7 @@ the shared USDT → IDR rate fresh.
 [Bybit](https://www.bybit.com/en/trade/spot/BTC/USDT) ·
 [OKX](https://www.okx.com/trade-spot/btc-usdt) ·
 [Bitget](https://www.bitget.com/spot/BTCUSDT) ·
+[LBank](https://www.lbank.com/trade/btc_usdt) ·
 [Indodax](https://indodax.com/market/BTCIDR)
 
 **Install:** [INSTALL.md](INSTALL.md) · two scripts, about a minute.
@@ -39,12 +40,23 @@ the shared USDT → IDR rate fresh.
   plain column headings, its rows use OKX's 23px row height and the same level
   count, and a native-style B/S bar fills the bottom, so the two books line up
   row for row.
+- **LBank's canvas book** is a twin of the native panel. `lib/lbank.ts` wraps
+  `Worker.prototype.postMessage` at document-start and reads the exact `RENDER`
+  rows LBank is about to paint (price, amount, cumulative sum and per-level
+  ratio), so both sides use the same 20px row height and the same 10 levels per
+  side. The converted block is inserted into LBank's flex layout on the right of
+  the native order-book block: the native block keeps its width, the chart gets
+  narrower, and the tab/ops/column/mid/ratio-bar geometry matches the native
+  panel pixel for pixel. Price and volume follow the shared
+  `idr.priceFormat` / `idr.volumeFormat` (`full`, `compact`, `auto`), prefix,
+  fit and colour settings, just like the DOM orderbooks. If no worker frame
+  arrives, the public `/v2/depth.do` endpoint is polled instead.
 - **Indodax**, already priced in rupiah, gets a compact card with the last
   price, **1% margin**, network and withdrawal fee — each on its own row.
 - **One rate, two scripts.** The updater refreshes USDT/IDR every 15 minutes;
   the orderbook reads it from shared storage, no reload needed.
 
-Tested against live layouts of all eight exchanges. Nothing depends on hashed
+Tested against live layouts of all nine exchanges. Nothing depends on hashed
 class names: the engine finds the rows and re-checks `price × amount ≈ total`
 (or maps columns positionally where an exchange wants that), so a redesign is a
 rescan, not a rewrite. See [How the orderbook detection works](#how-the-orderbook-detection-works).
@@ -71,7 +83,8 @@ Full walkthrough: **[INSTALL.md](INSTALL.md)** — short version:
    <https://www.kucoin.com/trade/BTC-USDT>,
    <https://www.bybit.com/en/trade/spot/BTC/USDT>,
    <https://www.okx.com/trade-spot/btc-usdt>,
-   <https://www.bitget.com/spot/BTCUSDT> or
+   <https://www.bitget.com/spot/BTCUSDT>,
+   <https://www.lbank.com/trade/btc_usdt> or
    <https://indodax.com/market/BTCIDR>, and refresh once.
 
 Both scripts declare `@storageName tradecat`, which is how they share the rate
@@ -123,6 +136,8 @@ renders); the other exchanges expose more or less of the same data:
 | Bybit | `GET api2 /v3/private/cht/asset-common/coin-config` (session) | `result.rows[].chains[]` (`chain`, `chainDeposit`, `chainWithdraw`, `withdrawFee`, `withdrawMin`, `withdrawMax`) |
 | OKX | `GET /api/v5/asset/currencies?ccy=COIN` (API key/session) | `data[]` (`chain`, `canDep`, `canWd`, `minWd`, `maxWd`, `fee`) |
 | Bitget | `GET api/v2/spot/public/coins?coin=COIN` (public) | `data[].chains[]` (`chain`, `rechargeable`, `withdrawable`, `withdrawFee`, `minWithdrawAmount`) |
+| LBank | `GET api.lbkex.com/v2/withdrawConfigs.do?assetCode=COIN` (public) | `data[]` (`chain`, `fee`, `min`, `canWithDraw`) |
+| LBank | `GET /lbk-api/coin-wallet-center/wallet/deposit/chains?assetCode=COIN` (public) | `data.chainList[]` (`chainName`, `depositEnabled`, `minQty`, `depositCloseReason`) |
 
 Binance returns every coin in one payload, so the script keeps one copy for ten
 minutes instead of re-downloading it per coin. Bybit's endpoint is session
@@ -130,7 +145,7 @@ backed and OKX's asset endpoint requires an API key/session, so a logged-out tab
 shows `Log in to load network fees` while the orderbook panel keeps working.
 Prices for the fee conversion come from the public tickers
 (`api.binance.com`, `api.kucoin.com`, `api.bybit.com`, `www.okx.com`,
-`api.bitget.com`).
+`api.bitget.com`, `api.lbkex.com`).
 
 gate's fee table used to sit behind the session gateway
 `POST /json_svr/query?u=116` (`type=getWithdrawChainsInfo`). That handler is
@@ -206,6 +221,7 @@ re-renders are handled once by the engine (`src/lib/orderbook.ts`):
 | kucoin | virtualised grid rows, mapped by column position (its Total column is cumulative, so the product check does not apply) |
 | bybit | no DOM rows (canvas): `Worker.prototype.onmessage` is wrapped at document-start, the `spot.ob_` depth frames drive `lib/bybit.ts`, and the panel sits right of the native book with matching 24px rows and a B/S bar |
 | okx | no DOM rows (canvas): `lib/okx.ts` subscribes to the public `books` WebSocket channel and falls back to `/api/v5/market/books`; the panel is a real FlexLayout column right of the native book, with matching 23px rows and a B/S bar |
+| lbank | no DOM rows (canvas): `Worker.prototype.postMessage` is wrapped at document-start, the native `RENDER` rows drive `lib/lbank.ts`, and the panel is inserted as a flex sibling right of the native order-book block with matching 20px rows and a B/S bar; `depth.do` is the fallback |
 | bitget | three-cell `<ul>` rows found structurally; the header `<ul>` is skipped by the numeric triple check |
 | generic | structure only |
 
@@ -323,6 +339,7 @@ bun run live https://www.binance.com/en/trade/BTC_USDT
 bun run live https://www.bybit.com/en/trade/spot/BTC/USDT --start   # worker hook needs document-start
 bun run live https://www.okx.com/trade-spot/btc-usdt
 bun run live https://www.bitget.com/spot/BTCUSDT
+bun run live https://www.lbank.com/trade/btc_usdt --start   # worker hook needs document-start
 bun run live https://indodax.com/market/BTCIDR
 ```
 
@@ -357,6 +374,7 @@ src/
   lib/panel.ts            shadow-DOM panel (chains + Deposit/Withdraw buttons)
   lib/bybit.ts            Worker-hooked converted orderbook (Bybit canvas)
   lib/okx.ts              WebSocket-fed converted orderbook (OKX canvas)
+  lib/lbank.ts            Worker-hooked converted orderbook (LBank canvas)
   lib/simple.ts           Indodax fee + 1% margin panel
   lib/site.ts             site detection, pair parsing, deposit/withdraw URLs
 scripts/
@@ -413,6 +431,14 @@ file).
   same count as OKX's canvas (8 per side at the default height), so the two
   books can be compared row for row. If the socket is blocked, it polls the
   public `/api/v5/market/books` endpoint instead.
+- LBank also draws its orderbook on two `<canvas>` elements. `lib/lbank.ts`
+  wraps `Worker.prototype.postMessage` at document-start and keeps the last
+  `RENDER` payload for each side, so the converted panel uses LBank's own rows
+  instead of a competing feed. The panel is inserted into the page's flex row as
+  a sibling of the `order-book` block (the native block is pinned to its width,
+  the chart shrinks), and its tabs, toolbar, 26px column header, 20px rows,
+  53px mid-price row and 30px B/S bar follow the native geometry. If no worker
+  message arrives, the public `api.lbkex.com/v2/depth.do` endpoint is polled.
 - Indodax's finance page needs a login; logged out, the panel says so and only
   the price/1% margin are shown.
 - MEXC's asset endpoints are behind bot protection from some networks; when they
@@ -424,4 +450,6 @@ file).
   mexc `/assets/{deposit,withdraw}/<COIN>`,
   KuCoin `/assets/coin` (deposit) and `/assets/withdraw` (withdraw),
   OKX `/balance/recharge` and `/balance/withdraw`,
-  Bitget `/asset/deposit` and `/asset/withdraw`.
+  Bitget `/asset/deposit` and `/asset/withdraw`,
+  LBank `/wallet/account/main/deposit/crypto/<coin>` and
+  `/wallet/account/main/withdrawal/crypto/<coin>`.
