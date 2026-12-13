@@ -37,7 +37,9 @@ deposit order first so the panel reads like LBank's own network picker.
 
 ## Notes
 
-- Matches `lbank.com`, `lbank.info`, `lbkpro.net` and `lbk.pub` trade pages.
+- Matches `lbank.com`, `lbank.info`, `lbkpro.net` and `lbk.pub` trade pages, and
+  the `/spot/<coin>_usdt` URL LBank uses for some pairs (e.g.
+  [PREDICT/USDT](https://www.lbank.com/spot/predict_usdt)).
 - The hook must run before LBank creates its worker; the per-exchange build
   installs it at module evaluation.
 - The converted panel uses the same 20px row height as the native book.

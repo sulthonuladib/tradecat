@@ -121,7 +121,10 @@ export const EXCHANGE_SITES: readonly SiteDefinition[] = [
     matches: [
       'https://www.lbank.com/trade/*',
       'https://www.lbank.com/*/trade/*',
+      // LBank serves the same spot pair at /spot/<coin>_usdt as well.
+      'https://www.lbank.com/spot/*',
       'https://lbank.com/trade/*',
+      'https://lbank.com/spot/*',
       'https://www.lbank.info/trade/*',
       'https://lbank.info/trade/*',
       'https://www.lbkpro.net/trade/*',

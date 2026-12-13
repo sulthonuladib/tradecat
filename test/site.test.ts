@@ -100,6 +100,9 @@ describe('currentPair', () => {
   test('reads LBank underscore pairs', () => {
     expect(currentPair('/trade/btc_usdt')).toEqual({ base: 'BTC', quote: 'USDT' });
     expect(currentPair('/trade/1000SHIB_usdt')).toEqual({ base: '1000SHIB', quote: 'USDT' });
+    // LBank also serves spot pairs as /spot/<coin>_usdt.
+    expect(currentPair('/spot/predict_usdt')).toEqual({ base: 'PREDICT', quote: 'USDT' });
+    expect(currentPair('/spot/btc_usdt')).toEqual({ base: 'BTC', quote: 'USDT' });
   });
 
   test('reads Indodax concatenated pairs', () => {

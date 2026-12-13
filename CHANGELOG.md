@@ -3,6 +3,14 @@
 Versions are the `@version` in the userscript metadata blocks. ScriptCat only
 offers an update when this number changes, so every released change bumps it.
 
+## 0.5.1
+
+- **LBank `/spot/` URLs.** LBank serves some spot pairs at
+  `/spot/<coin>_usdt` instead of `/trade/<coin>_usdt` (for example
+  `https://www.lbank.com/spot/predict_usdt`). Both forms are now in the
+  generated `@match` list, so the panel loads there too. Pair parsing already
+  handled the path; a test now covers it.
+
 ## 0.5.0
 
 - **Per-exchange installs.** `bun run build` now emits the full script, one
