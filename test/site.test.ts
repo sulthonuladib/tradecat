@@ -12,6 +12,8 @@ describe('detectSite', () => {
     expect(detectSite('www.bitget.com')).toBe('bitget');
     expect(detectSite('www.lbank.com')).toBe('lbank');
     expect(detectSite('lbank.info')).toBe('lbank');
+    expect(detectSite('www.htx.com')).toBe('htx');
+    expect(detectSite('nothtx.com')).toBe('generic');
     expect(detectSite('indodax.com')).toBe('indodax');
     expect(detectSite('mobee.com')).toBe('mobee');
     expect(detectSite('www.tokocrypto.com')).toBe('tokocrypto');
@@ -36,6 +38,8 @@ describe('detectSite', () => {
     expect(usesApiBook('okx')).toBe(true);
     expect(usesApiBook('lbank')).toBe(true);
     expect(usesApiBook('bitget')).toBe(false);
+    expect(usesApiBook('htx')).toBe(false);
+    expect(isPanelOnlySite('htx')).toBe(false);
     expect(usesApiBook('binance')).toBe(false);
   });
 });

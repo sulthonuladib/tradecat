@@ -54,7 +54,9 @@ const REPORT = `(() => {
   const apiRows = bookHost && bookHost.shadowRoot
     ? [...bookHost.shadowRoot.querySelectorAll('.row')].filter((row) => row.style.display !== 'none' && row.getBoundingClientRect().height > 0).length
     : 0;
-  const rows = apiRows ? [] : [...document.querySelectorAll('[class*="depth-list-item"], [class*="orderbookItem"], [class*="orderbook"] [class*="row-content"], [class*="ReactVirtualized__Grid__innerScrollContainer"] > div, ul[class*="justify-between" i]')];
+  const rows = apiRows ? [] : [...document.querySelectorAll('[class*="depth-list-item"], [class*="orderbookItem"], [class*="orderbook"] [class*="row-content"], [class*="ReactVirtualized__Grid__innerScrollContainer"] > div, ul[class*="justify-between" i], p.single-orderbook')]
+    // HTX keeps a hidden second copy of its book.
+    .filter((row) => !row.matches('p.single-orderbook') || row.getBoundingClientRect().height > 0);
   const badges = [...document.querySelectorAll('.tc-idr-price')].filter((b) => b.isConnected);
   const volumes = [...document.querySelectorAll('.tc-idr-volume')].filter((b) => b.isConnected && b.getBoundingClientRect().width > 0);
   let covered = 0, stale = 0, unconverted = 0, maxDy = 0, volumeRows = 0, hiddenTotals = 0;

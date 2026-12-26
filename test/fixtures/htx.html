@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>htx.com spot orderbook markup</title>
+<script>
+  (function () {
+    var params = new URLSearchParams(location.search);
+    var rate = params.get('rate');
+    if (rate) {
+      try {
+        localStorage.setItem('tradecat:idr.rate', JSON.stringify(Number(rate)));
+        localStorage.setItem('tradecat:idr.updatedAt', JSON.stringify(Date.now()));
+        localStorage.setItem('tradecat:idr.source', JSON.stringify('fixture'));
+      } catch (e) {}
+    }
+    window.__TRADECAT_SITE__ = params.get('site') || 'htx';
+  })();
+</script>
+<style>
+  body { background: #0d0e0f; color: #d7ddeb; font: 12px/24px sans-serif; }
+  .order-books { width: 280px; }
+  dl, dd, p { margin: 0; }
+  .order-books dt, .single-orderbook { display: flex; padding: 0 16px; }
+  .single-orderbook { height: 24px; }
+  .asks { display: flex; flex-direction: column-reverse; }
+  .price, .amount, .total { flex: 1; }
+  .amount, .total { text-align: right; }
+  .color-fall { color: #f6465d; } .color-rise { color: #00a171; }
+</style>
+</head>
+<body>
+<!-- HTX keeps a hidden copy of the book for its other layout. -->
+<div class="mod order-books" style="display:none">
+  <div class="mod-body"><dl>
+    <dt><span class="price">Price (USDT)</span> <span class="amount">Amount (BTC)</span> <span class="total">Sum (BTC)</span></dt>
+    <dd class="now-pric-wrapper bs">
+      <div class="now-price"><dl><dt class="down price">48925.00</dt><dd>≈ 48925.00 usd</dd></dl></div>
+      <div class="list asks"><p data-ee="fillPrice" class="single-orderbook"><span class="price color-fall">48933.31</span> <span class="amount">0.113594</span> <span class="total">0.113594</span></p><p data-ee="fillPrice" class="single-orderbook"><span class="price color-fall">48935.16</span> <span class="amount">0.036268</span> <span class="total">0.149862</span></p></div>
+      <div class="list bids"><p data-ee="fillPrice" class="single-orderbook"><span class="price color-rise">48919.79</span> <span class="amount">0.103541</span> <span class="total">0.103541</span></p><p data-ee="fillPrice" class="single-orderbook"><span class="price color-rise">48918.74</span> <span class="amount">0.220085</span> <span class="total">0.323626</span></p></div>
+    </dd>
+  </dl></div>
+</div>
+<div class="mod order-books">
+  <div class="mod-body"><dl>
+    <dt><span class="price">Price (USDT)</span> <span class="amount">Amount (BTC)</span> <span class="total">Sum (BTC)</span></dt>
+    <dd class="now-pric-wrapper bs">
+      <div class="now-price"><dl><dt class="down price">48925.00</dt><dd>≈ 48925.00 usd</dd></dl></div>
+      <div class="list asks"><p data-ee="fillPrice" class="single-orderbook"><span class="price color-fall">48933.31</span> <span class="amount">0.113594</span> <span class="total">0.113594</span></p><p data-ee="fillPrice" class="single-orderbook"><span class="price color-fall">48935.16</span> <span class="amount">0.036268</span> <span class="total">0.149862</span></p></div>
+      <div class="list bids"><p data-ee="fillPrice" class="single-orderbook"><span class="price color-rise">48919.79</span> <span class="amount">0.103541</span> <span class="total">0.103541</span></p><p data-ee="fillPrice" class="single-orderbook"><span class="price color-rise">48918.74</span> <span class="amount">0.220085</span> <span class="total">0.323626</span></p></div>
+    </dd>
+  </dl></div>
+</div>
+
+<!-- Market trades: price / amount / time, must stay untouched. -->
+<table class="trades">
+  <thead><tr><th>Price (USDT)</th><th>Amount (BTC)</th><th>Time</th></tr></thead>
+  <tbody>
+    <tr><td>60,200.00</td><td>0.0043</td><td>12:34:56</td></tr>
+    <tr><td>60,199.00</td><td>0.0021</td><td>12:34:55</td></tr>
+  </tbody>
+</table>
+
+<script src="/dist/tradecat-idr.user.js"></script>
+</body>
+</html>

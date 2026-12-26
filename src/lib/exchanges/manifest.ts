@@ -140,6 +140,16 @@ export const EXCHANGE_SITES: readonly SiteDefinition[] = [
       'A converted IDR orderbook twin for LBank spot, fed by LBank’s own worker render rows and aligned with the native canvas, plus deposit/withdraw status. Install the TradeCat rate updater first.',
   },
   {
+    id: 'htx',
+    label: 'HTX',
+    output: 'tradecat-idr-htx.user.js',
+    matches: ['https://www.htx.com/trade/*', 'https://www.htx.com/*/trade/*'],
+    connects: ['api.huobi.pro'],
+    features: DOM,
+    description:
+      'IDR price and total beside every HTX (Huobi) spot orderbook row, plus deposit/withdraw status per chain. Install the TradeCat rate updater first.',
+  },
+  {
     id: 'indodax',
     label: 'Indodax',
     output: 'tradecat-idr-indodax.user.js',

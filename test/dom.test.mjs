@@ -175,6 +175,19 @@ async function main() {
     expectCount(html, 'data-tc-total="1"', 4, 'the exchange total is hidden under every volume overlay');
   }
 
+  console.log('htx.com live markup (single-orderbook rows, cumulative Sum column, hidden second book)');
+  {
+    const html = await dumpDom(`/trade/btc_usdt?fixture=htx&rate=${RATE}&site=htx`);
+    expectCount(html, 'tc-idr-price', 4, 'one badge per visible orderbook row');
+    expectContains(html, idr(48933.31), 'ask price 48,933.31 -> IDR');
+    expectContains(html, idr(48918.74), 'bid price 48,918.74 -> IDR');
+    expectContains(html, idr(48935.16 * 0.036268), 'ask total is price × amount, not the cumulative Sum');
+    expectContains(html, idr(48918.74 * 0.220085), 'bid total is price × amount, not the cumulative Sum');
+    expectContains(html, '>60,200.00<', 'market trades price untouched');
+    expectCount(html, 'tc-idr-volume', 4, 'one volume overlay per orderbook row');
+    expectCount(html, 'data-tc-total="1"', 4, 'the exchange total is hidden under every volume overlay');
+  }
+
   console.log('gate.com live markup (hashed classes, depth bars, 4 columns, tiny brace price)');
   {
     const html = await dumpDom(`/gate-live.html?rate=${RATE}&site=gate`);

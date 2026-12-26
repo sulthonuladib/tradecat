@@ -16,6 +16,7 @@ code split for that exchange only).
 [OKX](https://www.okx.com/trade-spot/btc-usdt) ·
 [Bitget](https://www.bitget.com/spot/BTCUSDT) ·
 [LBank](https://www.lbank.com/trade/btc_usdt) ·
+[HTX](https://www.htx.com/trade/btc_usdt) ·
 [Indodax](https://indodax.com/market/BTCIDR) ·
 [Mobee](https://mobee.com/app/spot-trade/ADA-IDR) ·
 [Tokocrypto](https://www.tokocrypto.com/id/trade/BTC_IDR) ·
@@ -96,6 +97,7 @@ Full walkthrough: **[INSTALL.md](INSTALL.md)** · docs: **<https://sulthonuladib
    | OKX | [tradecat-idr-okx.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-okx.user.js) | OKX only |
    | Bitget | [tradecat-idr-bitget.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-bitget.user.js) | Bitget only |
    | LBank | [tradecat-idr-lbank.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-lbank.user.js) | LBank only |
+   | HTX | [tradecat-idr-htx.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-htx.user.js) | HTX only |
    | Indodax | [tradecat-idr-indodax.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-indodax.user.js) | Indodax only |
    | Mobee | [tradecat-idr-mobee.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-mobee.user.js) | Mobee only |
    | Tokocrypto | [tradecat-idr-tokocrypto.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-tokocrypto.user.js) | Tokocrypto only |
@@ -166,6 +168,7 @@ renders); the other exchanges expose more or less of the same data:
 | Bitget | `GET api/v2/spot/public/coins?coin=COIN` (public) | `data[].chains[]` (`chain`, `rechargeable`, `withdrawable`, `withdrawFee`, `minWithdrawAmount`) |
 | LBank | `GET api.lbkex.com/v2/withdrawConfigs.do?assetCode=COIN` (public) | `data[]` (`chain`, `fee`, `min`, `canWithDraw`) |
 | LBank | `GET /lbk-api/coin-wallet-center/wallet/deposit/chains?assetCode=COIN` (public) | `data.chainList[]` (`chainName`, `depositEnabled`, `minQty`, `depositCloseReason`) |
+| HTX | `GET api.huobi.pro/v2/reference/currencies?currency=coin` (public) | `data[].chains[]` (`displayName`, `depositStatus`, `withdrawStatus`, `transactFeeWithdraw` or `transactFeeRateWithdraw`, `minWithdrawAmt`, `maxWithdrawAmt`) |
 | Mobee | `GET api.mobee.com/api/CurrencySettings` (public) | `data[]` (`shortName`, `networkName`, `depositEnabled`, `withdrawalEnabled`, `withdrawalServiceChargeFixed`); extra networks are numbered coins (`USDT1`, `USDT2`, …) |
 | Mobee | `GET api.mobee.com/api/Get_Withdrawal_Limits?type=Exclusive` (public) | `data[]` (`currency`, `minWithdrawalLimit`) |
 | Tokocrypto | `GET www.tokocrypto.com/v1/capital/configs?legalMoney=0` (public) | `data.list[].networks[]` (`networkName`, `depositEnable`, `withdrawEnable`, `withdrawFee`, `withdrawMin`, `withdrawMax`) |
@@ -178,7 +181,7 @@ backed and OKX's asset endpoint requires an API key/session, so a logged-out tab
 shows `Log in to load network fees` while the orderbook panel keeps working.
 Prices for the fee conversion come from the public tickers
 (`api.binance.com`, `api.kucoin.com`, `api.bybit.com`, `www.okx.com`,
-`api.bitget.com`, `api.lbkex.com`). Mobee has its own IDR books
+`api.bitget.com`, `api.lbkex.com`, `api.huobi.pro`). Mobee has its own IDR books
 (`api.mobee.com/market/get-market-summary`), and so does Reku
 (`api.reku.id/v3/market`), so their fees use that rupiah price and not the
 USDT/IDR rate. Tokocrypto fees use the last trade of its own IDR pair
@@ -260,6 +263,7 @@ re-renders are handled once by the engine (`src/lib/orderbook.ts`):
 | okx | no DOM rows (canvas): `lib/okx.ts` subscribes to the public `books` WebSocket channel and falls back to `/api/v5/market/books`; the panel is a real FlexLayout column right of the native book, with matching 23px rows and a B/S bar |
 | lbank | no DOM rows (canvas): `Worker.prototype.postMessage` is wrapped at document-start, the native `RENDER` rows drive `lib/lbank.ts`, and the panel is inserted as a flex sibling right of the native order-book block with matching 20px rows and a B/S bar; `depth.do` is the fallback |
 | bitget | three-cell `<ul>` rows found structurally; the header `<ul>` is skipped by the numeric triple check |
+| htx | `p.single-orderbook` rows, mapped by column position (its Sum column is a cumulative coin amount, like KuCoin) |
 | generic | structure only |
 
 The structural rule needs no class names:
@@ -417,7 +421,7 @@ src/
   lib/orderbook.ts        engine: render, fit, heartbeat, observers, debug
   lib/detect.ts           structural row detection (price × amount ≈ total)
   lib/dom.ts              injected-text filtering, leaf walking, Trusted Types setHtml
-  lib/exchanges/          manifest + gate/mexc/binance/kucoin/bitget/generic adapters
+  lib/exchanges/          manifest + gate/mexc/binance/kucoin/bitget/htx/generic adapters
   lib/coininfo/           shared types/cache + one provider per exchange
   lib/coininfo.ts         full provider registry (only the full build imports it)
   lib/panel.ts            shadow-DOM panel (injected coin-info provider)
@@ -426,7 +430,7 @@ src/
   lib/lbank.ts            Worker-hooked converted orderbook (LBank canvas)
   lib/simple.ts           Indodax fee + 1% margin panel
   lib/site.ts             site detection, pair parsing, deposit/withdraw URLs
-build.ts                  manifest-driven build: 12 userscripts
+build.ts                  manifest-driven build: one userscript per exchange, the full script and the rate updater
 scripts/
   bump.ts                 package.json bump + rebuild
   check-dist.ts           metadata / split / size verification
@@ -457,8 +461,8 @@ file).
 - Only USDT-quoted pairs are converted (the header must read `Price (USDT)`);
   Indodax pairs are quoted in rupiah and only get the fee/margin panel, and Mobee, Tokocrypto and Reku pairs only the deposit/withdraw panel.
 - Rows must satisfy `price * amount ≈ total`, except where an adapter maps
-  columns positionally. KuCoin's Total column is a cumulative amount, so its
-  adapter derives the row value from `price × amount`; Binance is mapped by
+  columns positionally. KuCoin's Total and HTX's Sum column are cumulative amounts, so their
+  adapters derive the row value from `price × amount`; Binance is mapped by
   position too, because its Cumulative display mode changes the depth bars (and
   the expected IDR totals) without changing the Total cells.
 - Bybit draws its spot orderbook on a `<canvas>`, so there are no cells to
@@ -505,6 +509,7 @@ file).
   Bitget `/asset/deposit` and `/asset/withdraw`,
   LBank `/wallet/account/main/deposit/crypto/<coin>` and
   `/wallet/account/main/withdrawal/crypto/<coin>`,
+  HTX `/<locale>/finance/{deposit,withdraw}/<coin>/` (404 without the locale),
   Mobee `/app/wallet?open=deposit` and `/app/wallet?open=withdraw`,
   Tokocrypto `/id/my/wallet/crypto/{deposit,withdrawal}/<COIN>`,
   Reku `/wallet` for both (its dialogs have no URL).

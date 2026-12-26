@@ -1,0 +1,31 @@
+---
+title: HTX
+description: IDR prices, totals and deposit/withdraw fees on HTX (Huobi) spot.
+---
+
+[**Install the HTX script**](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-htx.user.js)
+
+## How it works
+
+HTX (formerly Huobi) shows price, amount and **Sum**. Sum is the running coin
+amount from the best price outwards, not price × amount, so the adapter maps the
+three cells by position. The IDR value drawn over Sum is that row's own
+price × amount, the same as on KuCoin.
+
+## Fees and status
+
+The asset panel uses HTX's public currency endpoint:
+
+```
+GET api.huobi.pro/v2/reference/currencies?currency=coin
+```
+
+It returns per-chain deposit/withdraw status, withdrawal fee, minimum and
+maximum. The fee conversion uses the public `market/detail/merged` ticker.
+
+## Notes
+
+- Matches `/trade/` and locale-prefixed trade pages such as `/en-us/trade/`.
+- A few networks charge a percentage instead of a fixed fee; the panel shows the
+  percentage. HTX also applies a minimum fee on those.
+- The Deposit and Withdraw buttons open HTX's page for the current coin.

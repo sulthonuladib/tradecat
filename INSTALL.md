@@ -50,6 +50,7 @@ Without it, TradeCat falls back to `idr.fallbackRate` (`18000`) and shows
 | OKX | [tradecat-idr-okx.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-okx.user.js) | canvas twin |
 | Bitget | [tradecat-idr-bitget.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-bitget.user.js) | DOM overlay |
 | LBank | [tradecat-idr-lbank.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-lbank.user.js) | canvas twin |
+| HTX | [tradecat-idr-htx.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-htx.user.js) | DOM overlay |
 | Indodax | [tradecat-idr-indodax.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-indodax.user.js) | simple HUD |
 | Mobee | [tradecat-idr-mobee.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-mobee.user.js) | panel only |
 | Tokocrypto | [tradecat-idr-tokocrypto.user.js](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-tokocrypto.user.js) | panel only |

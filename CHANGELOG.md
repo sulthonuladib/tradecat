@@ -5,6 +5,10 @@ offers an update when this number changes, so every released change bumps it.
 
 ## Unreleased
 
+- **HTX (Huobi) support.** HTX spot gets IDR prices and totals beside the
+  orderbook and the deposit/withdraw panel (`tradecat-idr-htx.user.js`, and the
+  full script). HTX's Sum column is a cumulative coin amount, so the IDR total is
+  each row's own price × amount, like KuCoin.
 - **Tokocrypto support.** Tokocrypto quotes IDR pairs, so it gets only the
   deposit/withdraw panel (`tradecat-idr-tokocrypto.user.js`, and the full
   script), with status, fee and limits per network. Fees are valued at

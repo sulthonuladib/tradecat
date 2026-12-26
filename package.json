@@ -2,7 +2,7 @@
   "name": "tradecat-idr",
   "version": "0.6.0",
   "private": true,
-  "description": "ScriptCat userscripts: IDR orderbook conversion + deposit/withdraw status for Gate, MEXC, Binance, KuCoin, Bybit, OKX, Bitget, LBank, Indodax, Mobee, Tokocrypto and Reku. Full or per-exchange builds, published as GitHub Releases.",
+  "description": "ScriptCat userscripts: IDR orderbook conversion + deposit/withdraw status for Gate, MEXC, Binance, KuCoin, Bybit, OKX, Bitget, LBank, HTX, Indodax, Mobee, Tokocrypto and Reku. Full or per-exchange builds, published as GitHub Releases.",
   "author": "sulthonuladib",
   "type": "module",
   "scripts": {

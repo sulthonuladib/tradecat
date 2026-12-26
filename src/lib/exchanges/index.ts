@@ -3,6 +3,7 @@ import { binanceAdapter } from './binance';
 import { bitgetAdapter } from './bitget';
 import { gateAdapter } from './gate';
 import { genericAdapter } from './generic';
+import { htxAdapter } from './htx';
 import { kucoinAdapter } from './kucoin';
 import { mexcAdapter } from './mexc';
 import type { ExchangeAdapter } from './types';
@@ -14,6 +15,7 @@ export const ADAPTERS: Partial<Record<SiteId, ExchangeAdapter>> = {
   binance: binanceAdapter,
   kucoin: kucoinAdapter,
   bitget: bitgetAdapter,
+  htx: htxAdapter,
   generic: genericAdapter,
 };
 

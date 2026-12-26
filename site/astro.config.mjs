@@ -8,7 +8,7 @@ export default defineConfig({
     starlight({
       title: 'TradeCat',
       description:
-        'IDR orderbook conversion and deposit/withdraw status for Gate, MEXC, Binance, KuCoin, Bybit, OKX, Bitget, LBank, Indodax, Mobee, Tokocrypto and Reku.',
+        'IDR orderbook conversion and deposit/withdraw status for Gate, MEXC, Binance, KuCoin, Bybit, OKX, Bitget, LBank, HTX, Indodax, Mobee, Tokocrypto and Reku.',
       favicon: '/favicon.svg',
       social: [
         {
@@ -38,6 +38,7 @@ export default defineConfig({
             { label: 'OKX', slug: 'exchanges/okx' },
             { label: 'Bitget', slug: 'exchanges/bitget' },
             { label: 'LBank', slug: 'exchanges/lbank' },
+            { label: 'HTX', slug: 'exchanges/htx' },
             { label: 'Indodax', slug: 'exchanges/indodax' },
             { label: 'Mobee', slug: 'exchanges/mobee' },
             { label: 'Tokocrypto', slug: 'exchanges/tokocrypto' },

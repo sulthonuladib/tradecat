@@ -9,6 +9,7 @@ export type SiteId =
   | 'okx'
   | 'bitget'
   | 'lbank'
+  | 'htx'
   | 'indodax'
   | 'mobee'
   | 'tokocrypto'
@@ -24,6 +25,7 @@ const FORCED: ReadonlyArray<SiteId> = [
   'okx',
   'bitget',
   'lbank',
+  'htx',
   'indodax',
   'mobee',
   'tokocrypto',
@@ -48,6 +50,7 @@ export function detectSite(host: string = location.hostname): SiteId {
   if (/(^|\.)okx\.com$/.test(host)) return 'okx';
   if (/(^|\.)bitget\.com$/.test(host)) return 'bitget';
   if (/(^|\.)(lbank\.(com|info)|lbkpro\.net|lbk\.pub)$/.test(host)) return 'lbank';
+  if (/(^|\.)htx\.com$/.test(host)) return 'htx';
   if (/(^|\.)indodax\.com$/.test(host)) return 'indodax';
   if (/(^|\.)mobee\.com$/.test(host)) return 'mobee';
   if (/(^|\.)tokocrypto\.com$/.test(host)) return 'tokocrypto';
@@ -91,6 +94,9 @@ const QUOTES = ['USDT', 'IDR', 'BTC', 'USDC', 'BUSD', 'ETH'];
 
 /** BTC_USDT / BTC-USDT / /trade/spot/BTC/USDT / BTCIDR from the trade URL. */
 export function currentPair(path: string = location.pathname): Pair | null {
+  // HTX's fiat pages (/en-us/fiat-crypto/trade/buy-usdt) are not a BUY/USDT pair.
+  if (/\/fiat-crypto\//i.test(path)) return null;
+
   // OKX uses /trade-spot/BTC-USDT (and /trade-margin, /trade-swap).
   const okx = path.match(/\/trade-(?:spot|margin)\/([A-Za-z0-9]{1,20})[_-]([A-Za-z0-9]{1,12})/i);
   if (okx?.[1] && okx[2]) {
@@ -127,6 +133,11 @@ function origin(fallback: string): string {
   return location.origin && location.origin !== 'null' ? location.origin : fallback;
 }
 
+/** HTX's wallet pages answer 404 without a locale, while /trade/ works without one. */
+function htxLocale(): string {
+  return location.pathname?.match(/^\/([a-z]{2}-[a-z]{2})\//i)?.[1] ?? 'en-us';
+}
+
 export function depositUrl(site: SiteId, coin: string): string {
   const base = origin('https://www.gate.com');
   if (site === 'gate') return `${base}/myaccount/deposit/${coin}`;
@@ -138,6 +149,7 @@ export function depositUrl(site: SiteId, coin: string): string {
   if (site === 'okx') return `${base}/balance/recharge`;
   if (site === 'bitget') return `${base}/asset/deposit`;
   if (site === 'lbank') return `${base}/wallet/account/main/deposit/crypto/${encodeURIComponent(coin.toLowerCase())}`;
+  if (site === 'htx') return `${base}/${htxLocale()}/finance/deposit/${encodeURIComponent(coin.toLowerCase())}/`;
   // Mobee opens a dialog on the wallet page; the coin is chosen inside it.
   if (site === 'mobee') return `${base}/app/wallet?open=deposit`;
   if (site === 'tokocrypto') return `${base}/id/my/wallet/crypto/deposit/${encodeURIComponent(coin.toUpperCase())}`;
@@ -156,6 +168,7 @@ export function withdrawUrl(site: SiteId, coin: string): string {
   if (site === 'okx') return `${base}/balance/withdraw`;
   if (site === 'bitget') return `${base}/asset/withdraw`;
   if (site === 'lbank') return `${base}/wallet/account/main/withdrawal/crypto/${encodeURIComponent(coin.toLowerCase())}`;
+  if (site === 'htx') return `${base}/${htxLocale()}/finance/withdraw/${encodeURIComponent(coin.toLowerCase())}/`;
   if (site === 'mobee') return `${base}/app/wallet?open=withdraw`;
   if (site === 'tokocrypto') return `${base}/id/my/wallet/crypto/withdrawal/${encodeURIComponent(coin.toUpperCase())}`;
   if (site === 'reku') return `${base}/wallet`;
