@@ -3,7 +3,7 @@
 Versions are the `@version` in the userscript metadata blocks. ScriptCat only
 offers an update when this number changes, so every released change bumps it.
 
-## Unreleased
+## 0.7.0
 
 - **HTX (Huobi) support.** HTX spot gets IDR prices and totals beside the
   orderbook and the deposit/withdraw panel (`tradecat-idr-htx.user.js`, and the
