@@ -7,7 +7,7 @@ description: Build, test, release and add an exchange to TradeCat.
 
 ```bash
 bun install
-bun run build        # all 12 userscripts into dist/
+bun run build        # all 15 userscripts into dist/
 bun run check        # tsc for src/, build.ts and scripts/
 bun run check:dist   # metadata, filenames, per-exchange split and size
 bun test             # unit tests
@@ -84,7 +84,7 @@ git push origin main --tags
 ```
 
 The workflow checks that the tag matches `package.json`, builds and tests all
-12 scripts, and uploads them as release assets with stable filenames. The
+15 scripts, and uploads them as release assets with stable filenames. The
 `@updateURL` / `@downloadURL` fields point at
 `releases/latest/download/<asset>`.
 

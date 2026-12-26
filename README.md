@@ -345,7 +345,8 @@ ScriptCat updates work like this (see the [metadata docs](https://docs.scriptcat
   depending on the dashboard setting).
 
 `dist/` is **not committed**. `.github/workflows/release.yml` builds, tests and
-attaches all 12 scripts to a GitHub Release on a `v*` tag.
+attaches all 15 scripts (full, one per exchange, rate updater) to a GitHub
+Release on a `v*` tag.
 
 ```bash
 bun run bump 0.5.0     # package.json only; rebuilds dist/
@@ -373,7 +374,7 @@ Notes:
 
 ```bash
 bun install        # TypeScript + Bun types (dev only)
-bun run build      # all 12 scripts → dist/ (metadata is generated)
+bun run build      # all 15 scripts → dist/ (metadata is generated)
 bun run watch      # rebuild on change
 bun run check:dist # metadata, filenames, per-exchange split and size
 bun test           # unit tests (parsing / formatting)
@@ -386,8 +387,11 @@ bun run live https://www.bybit.com/en/trade/spot/BTC/USDT --start   # worker hoo
 bun run live https://www.okx.com/trade-spot/btc-usdt
 bun run live https://www.bitget.com/spot/BTCUSDT
 bun run live https://www.lbank.com/trade/btc_usdt --start   # worker hook needs document-start
+bun run live https://www.htx.com/trade/btc_usdt
 bun run live https://indodax.com/market/BTCIDR
 bun run live https://mobee.com/app/spot-trade/ADA-IDR   # panel only: exits 1 because there are no rows to convert
+bun run live https://www.tokocrypto.com/id/trade/BTC_IDR   # panel only
+bun run live https://reku.id/trade/BTC-IDR   # panel only
 ```
 
 `bun run live` launches headless Chromium (same CDP protocol Puppeteer uses, no

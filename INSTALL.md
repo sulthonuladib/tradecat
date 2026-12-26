@@ -105,8 +105,8 @@ bun run build
 bun run check:dist
 ```
 
-`dist/` then contains the full script, twelve per-exchange scripts and the rate
-updater. Import the ones you need with ScriptCat's **Import from file**.
+`dist/` then contains the full script, thirteen per-exchange scripts and the
+rate updater. Import the ones you need with ScriptCat's **Import from file**.
 
 ## Uninstall
 
