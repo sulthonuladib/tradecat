@@ -9,6 +9,7 @@ import { getLbankCoinInfo } from './coininfo/lbank';
 import { getMexcCoinInfo } from './coininfo/mexc';
 import { getMobeeCoinInfo } from './coininfo/mobee';
 import { getOkxCoinInfo } from './coininfo/okx';
+import { getRekuCoinInfo } from './coininfo/reku';
 import { getTokocryptoCoinInfo } from './coininfo/tokocrypto';
 import type { SiteId } from './site';
 
@@ -22,6 +23,7 @@ export { okxInfoFrom, getOkxCoinInfo } from './coininfo/okx';
 export { bitgetInfoFrom, getBitgetCoinInfo } from './coininfo/bitget';
 export { lbankInfoFrom, getLbankCoinInfo } from './coininfo/lbank';
 export { mobeeInfoFrom, getMobeeCoinInfo } from './coininfo/mobee';
+export { rekuInfoFrom, getRekuCoinInfo } from './coininfo/reku';
 export { tokocryptoInfoFrom, getTokocryptoCoinInfo } from './coininfo/tokocrypto';
 
 export async function getCoinInfo(site: SiteId, coin: string, force = false): Promise<CoinInfo> {
@@ -35,5 +37,6 @@ export async function getCoinInfo(site: SiteId, coin: string, force = false): Pr
   if (site === 'lbank') return getLbankCoinInfo(coin, force);
   if (site === 'mobee') return getMobeeCoinInfo(coin, force);
   if (site === 'tokocrypto') return getTokocryptoCoinInfo(coin, force);
+  if (site === 'reku') return getRekuCoinInfo(coin, force);
   return unavailable(coin, 'Unsupported site');
 }

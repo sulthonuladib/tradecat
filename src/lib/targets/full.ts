@@ -22,7 +22,7 @@ export const fullRuntime: SiteRuntime = {
   mountBook({ getRate, getConfig, getSimpleConfig }) {
     const site = detectSite();
     if (site === 'indodax') return mountSimpleHud({ getConfig: getSimpleConfig });
-    // Rupiah-quoted books (Mobee, Tokocrypto): nothing to convert, the panel is the whole UI.
+    // Rupiah-quoted books (Mobee, Tokocrypto, Reku): nothing to convert, the panel is the whole UI.
     if (isPanelOnlySite(site)) return null;
     if (site === 'bybit') return mountBybitBook();
     if (site === 'okx') return mountOkxBook();

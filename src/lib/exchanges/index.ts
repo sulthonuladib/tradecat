@@ -7,7 +7,7 @@ import { kucoinAdapter } from './kucoin';
 import { mexcAdapter } from './mexc';
 import type { ExchangeAdapter } from './types';
 
-/** Sites without a DOM orderbook (Bybit/OKX canvas, Indodax simple mode, Mobee/Tokocrypto panel only) are absent. */
+/** Sites without a DOM orderbook (Bybit/OKX canvas, Indodax simple mode, Mobee/Tokocrypto/Reku panel only) are absent. */
 export const ADAPTERS: Partial<Record<SiteId, ExchangeAdapter>> = {
   gate: gateAdapter,
   mexc: mexcAdapter,

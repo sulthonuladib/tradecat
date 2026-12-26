@@ -177,6 +177,19 @@ export const EXCHANGE_SITES: readonly SiteDefinition[] = [
     description:
       'Deposit/withdraw status per network for Tokocrypto, with each withdrawal fee in rupiah and quick Deposit/Withdraw buttons. Prices are already IDR, so no conversion is added. Install the TradeCat rate updater first.',
   },
+  {
+    id: 'reku',
+    label: 'Reku',
+    output: 'tradecat-idr-reku.user.js',
+    // The home page and market list open a pair without a page load, so the
+    // script must already be there. The panel stays hidden, and requests
+    // nothing, until the URL is a /trade/ pair.
+    matches: ['https://reku.id/*'],
+    connects: ['api.reku.id'],
+    features: PANEL,
+    description:
+      'Deposit/withdraw status for the current Reku coin and the withdrawal fee of every network in rupiah. Prices are already IDR, so no conversion is added. Install the TradeCat rate updater first.',
+  },
 ];
 
 export const FULL_OUTPUT = 'tradecat-idr.user.js';

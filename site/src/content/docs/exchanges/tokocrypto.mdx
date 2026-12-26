@@ -1,0 +1,29 @@
+---
+title: Tokocrypto
+description: Deposit and withdraw status for every network of a Tokocrypto coin, with fees in rupiah.
+---
+
+[**Install the Tokocrypto script**](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-tokocrypto.user.js)
+
+## Why it is different
+
+Tokocrypto quotes IDR pairs, so TradeCat leaves the orderbook alone and only
+adds the **deposit / withdraw panel**.
+
+## Fees and status
+
+Everything comes from public endpoints, so no login is needed:
+
+```
+GET www.tokocrypto.com/v1/capital/configs?legalMoney=0
+GET www.tokocrypto.com/open/v1/market/agg-trades?symbol=COIN_IDR&limit=1
+```
+
+Status, fee and limits are per network, the same data as Tokocrypto's own
+"Pilih jaringan" picker. Fees are valued at the last trade of the coin's IDR
+pair, or its USDT pair when there is none.
+
+## Notes
+
+- The Deposit and Withdraw buttons open Tokocrypto's wallet page for the coin.
+- Do not install the Tokocrypto script and the full script together.

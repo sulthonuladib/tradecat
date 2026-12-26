@@ -1,0 +1,37 @@
+---
+title: Reku
+description: Deposit and withdraw status of a Reku coin, with the fee of every network in rupiah.
+---
+
+[**Install the Reku script**](https://github.com/sulthonuladib/tradecat/releases/latest/download/tradecat-idr-reku.user.js)
+
+## Why it is different
+
+Reku quotes in rupiah, so there is nothing to convert. TradeCat leaves the
+orderbook alone and only adds the **deposit / withdraw panel**.
+
+## Fees and status
+
+Everything comes from public endpoints, so no login is needed:
+
+```
+GET api.reku.id/v2/pages/fee
+GET api.reku.id/v2/coins
+GET api.reku.id/v3/market?mode=trade&enable=1&delisted=1
+```
+
+The fees are the ones on Reku's own [fee page](https://reku.id/fees/crypto),
+valued at Reku's IDR price.
+
+## Notes
+
+- **The status is per coin, not per network.** Reku only shows the status of a
+  single network after login, so all networks of a coin show the same flags.
+  Check the network in Reku's own dialog before you send.
+- The fee is the network fee. Reku lists an "SMS" fee (Biaya SMS Kirim)
+  separately; it is not included.
+- The Deposit and Withdraw buttons open Reku's wallet page; choose **Terima** or
+  **Kirim** and the coin there.
+- The script loads on every `reku.id` page, because the market list opens pairs
+  without a page load. The panel only appears on a trade pair.
+- Do not install the Reku script and the full script together.

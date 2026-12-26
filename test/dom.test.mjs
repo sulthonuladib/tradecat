@@ -272,6 +272,19 @@ async function main() {
     expectContains(html, `&quot;net&quot;:&quot;${sample.network}&quot;`, `${sample.coin}: network label`);
   }
 
+  console.log('reku: per-network fees at its own IDR price, no orderbook overlay');
+  {
+    const html = await dumpDom(`/trade/USDT-IDR?fixture=coininfo-reku`);
+    expectContains(html, 'Tron/TRC20 · deposit enabled · withdraw disabled · fee 1 USDT · min 2 USDT', 'network with the coin-level status');
+    expectContains(html, 'Ethereum/ERC20 · deposit enabled', 'second network');
+    expectContains(html, 'Rp. 18.500', 'fee 1 * Reku IDR price 18500, not the shared rate');
+    expectNotContains(html, 'Bitcoin Network · deposit', 'other coins stay out');
+    expectContains(html, '&quot;idrBadges&quot;:0', 'no orderbook conversion on an IDR book');
+
+    const down = await dumpDom(`/trade/USDT-IDR?fixture=coininfo-reku&down=coins`);
+    expectContains(down, 'Reku asset API unreachable', 'missing status is an error, not "disabled"');
+  }
+
   console.log('Tokocrypto: the standard deposit/withdraw panel, network names from the picker, fee in rupiah');
   {
     const html = await dumpDom(`/id/trade/BTC_IDR?fixture=tokocrypto&last=1000000000`);

@@ -28,7 +28,7 @@ const rateUpdaterMeta = readFileSync(join(root, 'src/meta/rate-updater.meta.txt'
 
 const RELEASE_BASE = 'https://github.com/sulthonuladib/tradecat/releases/latest/download';
 const FULL_DESCRIPTION =
-  'IDR price beside every orderbook price, Total (USDT) replaced by IDR volume, plus deposit/withdraw status with chain details and quick Deposit/Withdraw buttons. Works on gate.com, mexc.fm, binance.com, kucoin.com, bybit.com, okx.com, bitget.com and lbank.com; Indodax gets a compact fee + 1% margin readout and mobee.com the deposit/withdraw panel. Install the TradeCat rate updater first.';
+  'IDR price beside every orderbook price, Total (USDT) replaced by IDR volume, plus deposit/withdraw status with chain details and quick Deposit/Withdraw buttons. Works on gate.com, mexc.fm, binance.com, kucoin.com, bybit.com, okx.com, bitget.com and lbank.com; Indodax gets a compact fee + 1% margin readout and mobee.com, tokocrypto.com and reku.id the deposit/withdraw panel. Install the TradeCat rate updater first.';
 
 interface Target {
   entry: string;

@@ -12,6 +12,7 @@ export type SiteId =
   | 'indodax'
   | 'mobee'
   | 'tokocrypto'
+  | 'reku'
   | 'generic';
 
 const FORCED: ReadonlyArray<SiteId> = [
@@ -26,6 +27,7 @@ const FORCED: ReadonlyArray<SiteId> = [
   'indodax',
   'mobee',
   'tokocrypto',
+  'reku',
 ];
 
 export function detectSite(host: string = location.hostname): SiteId {
@@ -49,6 +51,7 @@ export function detectSite(host: string = location.hostname): SiteId {
   if (/(^|\.)indodax\.com$/.test(host)) return 'indodax';
   if (/(^|\.)mobee\.com$/.test(host)) return 'mobee';
   if (/(^|\.)tokocrypto\.com$/.test(host)) return 'tokocrypto';
+  if (/(^|\.)reku\.id$/.test(host)) return 'reku';
   return 'generic';
 }
 
@@ -63,11 +66,11 @@ export function isSimpleSite(site: SiteId): boolean {
 }
 
 /**
- * Exchanges that quote in rupiah but publish per-network deposit/withdraw
- * status (Mobee, Tokocrypto): no orderbook conversion, only the standard panel.
+ * Exchanges that quote in rupiah but publish deposit/withdraw status and
+ * per-network fees (Mobee, Tokocrypto, Reku): no orderbook conversion, only the standard panel.
  */
 export function isPanelOnlySite(site: SiteId): boolean {
-  return site === 'mobee' || site === 'tokocrypto';
+  return site === 'mobee' || site === 'tokocrypto' || site === 'reku';
 }
 
 /**
@@ -138,6 +141,8 @@ export function depositUrl(site: SiteId, coin: string): string {
   // Mobee opens a dialog on the wallet page; the coin is chosen inside it.
   if (site === 'mobee') return `${base}/app/wallet?open=deposit`;
   if (site === 'tokocrypto') return `${base}/id/my/wallet/crypto/deposit/${encodeURIComponent(coin.toUpperCase())}`;
+  // Reku's Terima / Kirim dialogs open from the wallet page and have no URL of their own.
+  if (site === 'reku') return `${base}/wallet`;
   return '';
 }
 
@@ -153,5 +158,6 @@ export function withdrawUrl(site: SiteId, coin: string): string {
   if (site === 'lbank') return `${base}/wallet/account/main/withdrawal/crypto/${encodeURIComponent(coin.toLowerCase())}`;
   if (site === 'mobee') return `${base}/app/wallet?open=withdraw`;
   if (site === 'tokocrypto') return `${base}/id/my/wallet/crypto/withdrawal/${encodeURIComponent(coin.toUpperCase())}`;
+  if (site === 'reku') return `${base}/wallet`;
   return '';
 }

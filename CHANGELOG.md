@@ -3,6 +3,17 @@
 Versions are the `@version` in the userscript metadata blocks. ScriptCat only
 offers an update when this number changes, so every released change bumps it.
 
+## Unreleased
+
+- **Tokocrypto support.** Tokocrypto quotes IDR pairs, so it gets only the
+  deposit/withdraw panel (`tradecat-idr-tokocrypto.user.js`, and the full
+  script), with status, fee and limits per network. Fees are valued at
+  Tokocrypto's own last IDR trade.
+- **Reku support.** Reku quotes in rupiah, so it gets only the deposit/withdraw
+  panel (`tradecat-idr-reku.user.js`, and the full script): withdrawal fee per
+  network, minimum and maximum, valued at Reku's own IDR price. Reku publishes
+  the deposit/withdraw status per coin, so all networks of a coin share it.
+
 ## 0.6.0
 
 - **Mobee support.** Mobee quotes in rupiah, so it gets only the

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>reku coin info fixture</title>
+<script>
+  (function () {
+    window.__TRADECAT_SITE__ = 'reku';
+    // A rate that differs from the market price below: fees must use Reku's own price.
+    window.__GM__ = { 'idr.rate': 17000, 'idr.updatedAt': Date.now(), 'idr.source': 'fixture' };
+    window.GM_getValue = function (key, fallback) {
+      return Object.prototype.hasOwnProperty.call(window.__GM__, key) ? window.__GM__[key] : fallback;
+    };
+    window.GM_setValue = function (key, value) { window.__GM__[key] = value; };
+    window.GM_registerMenuCommand = function () {};
+    var down = new URLSearchParams(location.search).get('down');
+    var bodies = {
+      '/v2/pages/fee': { coins_fee: { values: [
+        { account_code: 'BTC', send_minimum: 0.0004, send_maximum: 1, chains: [{ chain_name: 'Bitcoin Network', external_fee: 0.00003 }] },
+        { account_code: 'USDT', send_minimum: 2, send_maximum: 150000, chains: [{ chain_name: 'Tron/ TRC20', external_fee: 1 }, { chain_name: 'Ethereum/ERC20', external_fee: 0.7 }] }
+      ] } },
+      '/v2/coins': { result: [{ accountcode: 'USDT', enablecreatewallet: 1, enablesendfund: 0 }] },
+      '/v3/market': [{ cd: 'USDT', c: 18500 }]
+    };
+    if (down) delete bodies['/v2/' + down];
+    window.GM_xmlhttpRequest = function (details) {
+      var body = bodies[new URL(details.url).pathname];
+      setTimeout(function () {
+        if (body) details.onload({ status: 200, responseText: JSON.stringify(body) });
+        else details.onerror(new Error('offline'));
+      }, 5);
+    };
+  })();
+</script>
+</head>
+<body>
+<script src="/dist/tradecat-idr.user.js"></script>
+<script>
+  // Shadow DOM is not serialised by --dump-dom, so mirror what the panel shows.
+  setTimeout(function () {
+    var host = document.getElementById('tradecat-panel-host');
+    var root = host && host.shadowRoot;
+    var chains = root ? [].slice.call(root.querySelectorAll('.chain:not(.hint)')).map(function (row) {
+      return (row.getAttribute('title') || '') + ' || ' + (row.textContent || '').replace(/\s+/g, ' ').trim();
+    }) : [];
+    var hint = root ? root.querySelector('.chain.hint') : null;
+    var rateEl = root ? root.querySelector('.foot .rate') : null;
+    var rateStyle = rateEl ? getComputedStyle(rateEl) : null;
+    document.documentElement.setAttribute('data-tc-panel', JSON.stringify({
+      chains: chains,
+      idrBadges: document.querySelectorAll('.tc-idr-price').length,
+      text: root ? Array.from(root.querySelectorAll('.chains, .status, .body')).map(function (n) { return n.textContent; }) : [],
+      hint: hint ? hint.textContent : null,
+      rate: rateEl ? rateEl.textContent : null,
+      rateColor: rateStyle ? rateStyle.color : null,
+      rateSize: rateStyle ? rateStyle.fontSize : null
+    }));
+  }, 3000);
+</script>
+</body>
+</html>

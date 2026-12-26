@@ -15,6 +15,8 @@ describe('detectSite', () => {
     expect(detectSite('indodax.com')).toBe('indodax');
     expect(detectSite('mobee.com')).toBe('mobee');
     expect(detectSite('www.tokocrypto.com')).toBe('tokocrypto');
+    expect(detectSite('reku.id')).toBe('reku');
+    expect(detectSite('notreku.id')).toBe('generic');
     expect(detectSite('nottokocrypto.com')).toBe('generic');
     expect(detectSite('example.com')).toBe('generic');
     // A lookalike host must not match.
@@ -27,6 +29,7 @@ describe('detectSite', () => {
     expect(isSimpleSite('tokocrypto')).toBe(false);
     expect(isPanelOnlySite('tokocrypto')).toBe(true);
     expect(isPanelOnlySite('mobee')).toBe(true);
+    expect(isPanelOnlySite('reku')).toBe(true);
     expect(isPanelOnlySite('indodax')).toBe(false);
     expect(isSimpleSite('kucoin')).toBe(false);
     expect(usesApiBook('bybit')).toBe(true);
@@ -128,6 +131,12 @@ describe('currentPair', () => {
   test('reads Tokocrypto pairs behind the language prefix', () => {
     expect(currentPair('/id/trade/BTC_IDR')).toEqual({ base: 'BTC', quote: 'IDR' });
     expect(currentPair('/en/trade/ETH_USDT')).toEqual({ base: 'ETH', quote: 'USDT' });
+  });
+
+  test('reads Reku pairs, with and without the language prefix', () => {
+    expect(currentPair('/trade/BTC-IDR')).toEqual({ base: 'BTC', quote: 'IDR' });
+    expect(currentPair('/en/trade/S-IDR')).toEqual({ base: 'S', quote: 'IDR' });
+    expect(currentPair('/wallet')).toBeNull();
   });
 
   test('returns null outside a trade page', () => {
