@@ -272,6 +272,26 @@ async function main() {
     expectContains(html, `&quot;net&quot;:&quot;${sample.network}&quot;`, `${sample.coin}: network label`);
   }
 
+  console.log('Tokocrypto: the standard deposit/withdraw panel, network names from the picker, fee in rupiah');
+  {
+    const html = await dumpDom(`/id/trade/BTC_IDR?fixture=tokocrypto&last=1000000000`);
+    expectContains(html, '&quot;Depositenabled&quot;,&quot;Withdrawenabled&quot;', 'panel chips');
+    expectContains(html, '&quot;BNB Smart Chain (BEP20)D✓W✓fee 0,00000029 BTC ≈ Rp. 290&quot;', 'full network name, fee valued at the IDR price');
+    expectContains(html, '&quot;BitcoinD✓W✓fee 0,00002 BTC ≈ Rp. 20.000&quot;', 'second network');
+    expectContains(html, 'BTC (SegWit)D✓W✗', 'suspended withdrawal network');
+    expectContains(html, '&quot;btn primary Deposit&quot;,&quot;btn Withdraw&quot;', 'panel buttons');
+    expectContains(html, '1 USDT = Rp. 18.500', 'panel footer shows the shared rate');
+    expectContains(html, '&quot;simple&quot;:false', 'no simple HUD on Tokocrypto');
+    expectContains(html, '&quot;idrBadges&quot;:0', 'no orderbook conversion on an IDR book');
+
+    // DRX only trades as the type-3 pair DRX_IDR, which the .asia ticker does not know.
+    const drx = await dumpDom(`/id/trade/DRX_IDR?fixture=tokocrypto&pair=DRX_IDR&last=20.20`);
+    expectContains(drx, '&quot;Ethereum (ERC20)D✓W✓fee 10 DRX ≈ Rp. 202&quot;', 'IDR-only coin (DRX) still gets its fee in rupiah');
+
+    const closed = await dumpDom(`/id/trade/BTC_IDR?fixture=tokocrypto&last=1000000000&closed=1`);
+    expectContains(closed, '&quot;Depositdisabled&quot;,&quot;Withdrawdisabled&quot;', 'chips turn red when every network is closed');
+  }
+
   console.log('coin panel host is mounted on a pair page');
   {
     const html = await dumpDom(`/trade/BTC_USDT?rate=${RATE}&site=gate`);

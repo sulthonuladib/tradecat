@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Tokocrypto panel fixture</title>
+<script>
+  (function () {
+    var params = new URLSearchParams(location.search);
+    window.__TRADECAT_SITE__ = 'tokocrypto';
+    window.__GM__ = { 'idr.rate': 18500, 'idr.updatedAt': Date.now() };
+    window.GM_getValue = function (key, fallback) {
+      return Object.prototype.hasOwnProperty.call(window.__GM__, key) ? window.__GM__[key] : fallback;
+    };
+    window.GM_setValue = function (key, value) { window.__GM__[key] = value; };
+    window.GM_registerMenuCommand = function () {};
+    var closed = params.get('closed') === '1' ? 0 : 1;
+    // Trimmed capital/configs answer: same shape and BTC values as the live feed.
+    var configs = { code: 0, msg: 'Success', data: { list: [
+      { asset: 'ETH', depositEnable: 1, withdrawEnable: 1, networks: [] },
+      { asset: 'DRX', depositEnable: 1, withdrawEnable: 1, networks: [
+        { network: 'ETH', networkName: 'Ethereum (ERC20)', depositEnable: 1, withdrawEnable: 1, withdrawFee: '10', withdrawMin: '50', isDefault: 1 }
+      ] },
+      { asset: 'BTC', depositEnable: 1, withdrawEnable: 1, networks: [
+        { network: 'BSC', networkName: 'BNB Smart Chain (BEP20)', depositEnable: closed, withdrawEnable: closed, withdrawFee: '0.00000029', withdrawMin: '0.00000058', isDefault: 0 },
+        { network: 'BTC', networkName: 'Bitcoin', depositEnable: closed, withdrawEnable: closed, withdrawFee: '0.00002', withdrawMin: '0.0001', isDefault: 1 },
+        { network: 'SEGWITBTC', networkName: 'BTC (SegWit)', depositEnable: closed, withdrawEnable: 0, withdrawFee: '0.001', withdrawMin: '0.002', isDefault: 0 }
+      ] }
+    ] } };
+    window.GM_xmlhttpRequest = function (details) {
+      var url = new URL(details.url);
+      var response;
+      if (url.pathname === '/v1/capital/configs') {
+        response = JSON.stringify(configs);
+      } else if (url.pathname === '/open/v1/market/agg-trades') {
+        response = url.searchParams.get('symbol') === (params.get('pair') || 'BTC_IDR')
+          ? JSON.stringify({ code: 0, msg: 'Success', data: { list: [{ p: params.get('last') }] } })
+          : JSON.stringify({ code: 2802, msg: 'Trading pair does not exist' });
+      } else {
+        details.onerror();
+        return;
+      }
+      details.onload({ status: 200, responseText: response });
+    };
+  })();
+</script>
+</head>
+<body>
+<script src="/dist/tradecat-idr.user.js"></script>
+<script>
+  // --dump-dom does not include shadow roots; mirror only the rendered panel.
+  setTimeout(function () {
+    var host = document.getElementById('tradecat-panel-host');
+    var root = host && host.shadowRoot;
+    var text = function (sel) { return root ? Array.from(root.querySelectorAll(sel)).map(function (n) { return n.textContent; }) : []; };
+    document.documentElement.setAttribute('data-tc-panel', JSON.stringify({
+      chips: text('.chip'),
+      chains: text('.chain'),
+      buttons: root ? Array.from(root.querySelectorAll('.actions .btn')).map(function (n) { return n.className + ' ' + n.textContent; }) : [],
+      foot: text('.foot'),
+      simple: !!document.getElementById('tradecat-simple-host'),
+      idrBadges: document.querySelectorAll('.tc-idr-price').length
+    }));
+  }, 3000);
+</script>
+</body>
+</html>

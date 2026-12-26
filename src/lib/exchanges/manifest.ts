@@ -167,6 +167,16 @@ export const EXCHANGE_SITES: readonly SiteDefinition[] = [
     description:
       'Deposit/withdraw status for every network of the current Mobee coin, with withdrawal fees in rupiah. Prices are already IDR, so no conversion is added. Install the TradeCat rate updater first.',
   },
+  {
+    id: 'tokocrypto',
+    label: 'Tokocrypto',
+    output: 'tradecat-idr-tokocrypto.user.js',
+    matches: ['https://www.tokocrypto.com/trade/*', 'https://www.tokocrypto.com/*/trade/*'],
+    connects: ['www.tokocrypto.com'],
+    features: PANEL,
+    description:
+      'Deposit/withdraw status per network for Tokocrypto, with each withdrawal fee in rupiah and quick Deposit/Withdraw buttons. Prices are already IDR, so no conversion is added. Install the TradeCat rate updater first.',
+  },
 ];
 
 export const FULL_OUTPUT = 'tradecat-idr.user.js';

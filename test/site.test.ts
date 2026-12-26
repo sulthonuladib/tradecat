@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { currentPair, depositUrl, detectSite, isSimpleSite, usesApiBook, withdrawUrl } from '../src/lib/site';
+import { currentPair, depositUrl, detectSite, isPanelOnlySite, isSimpleSite, usesApiBook, withdrawUrl } from '../src/lib/site';
 
 describe('detectSite', () => {
   test('recognises every supported host, including subdomains', () => {
@@ -14,6 +14,8 @@ describe('detectSite', () => {
     expect(detectSite('lbank.info')).toBe('lbank');
     expect(detectSite('indodax.com')).toBe('indodax');
     expect(detectSite('mobee.com')).toBe('mobee');
+    expect(detectSite('www.tokocrypto.com')).toBe('tokocrypto');
+    expect(detectSite('nottokocrypto.com')).toBe('generic');
     expect(detectSite('example.com')).toBe('generic');
     // A lookalike host must not match.
     expect(detectSite('notbinance.com')).toBe('generic');
@@ -22,6 +24,10 @@ describe('detectSite', () => {
   test('flags the simple and API-book sites', () => {
     expect(isSimpleSite('indodax')).toBe(true);
     expect(isSimpleSite('mobee')).toBe(false);
+    expect(isSimpleSite('tokocrypto')).toBe(false);
+    expect(isPanelOnlySite('tokocrypto')).toBe(true);
+    expect(isPanelOnlySite('mobee')).toBe(true);
+    expect(isPanelOnlySite('indodax')).toBe(false);
     expect(isSimpleSite('kucoin')).toBe(false);
     expect(usesApiBook('bybit')).toBe(true);
     expect(usesApiBook('okx')).toBe(true);
@@ -117,6 +123,11 @@ describe('currentPair', () => {
     expect(currentPair('/app/spot-trade/ADA-IDR')).toEqual({ base: 'ADA', quote: 'IDR' });
     expect(currentPair('/en/app/spot-trade/001RWA-USDT')).toEqual({ base: '001RWA', quote: 'USDT' });
     expect(currentPair('/app/wallet')).toBeNull();
+  });
+
+  test('reads Tokocrypto pairs behind the language prefix', () => {
+    expect(currentPair('/id/trade/BTC_IDR')).toEqual({ base: 'BTC', quote: 'IDR' });
+    expect(currentPair('/en/trade/ETH_USDT')).toEqual({ base: 'ETH', quote: 'USDT' });
   });
 
   test('returns null outside a trade page', () => {

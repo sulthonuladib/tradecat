@@ -2,7 +2,7 @@
 import { ADAPTERS } from '../exchanges';
 import { genericAdapter } from '../exchanges/generic';
 import { getCoinInfo } from '../coininfo';
-import { detectSite } from '../site';
+import { detectSite, isPanelOnlySite } from '../site';
 import { startOrderbook } from '../orderbook';
 import { mountSimpleHud } from '../simple';
 import { installBybitDepthHook, mountBybitBook } from '../bybit';
@@ -22,8 +22,8 @@ export const fullRuntime: SiteRuntime = {
   mountBook({ getRate, getConfig, getSimpleConfig }) {
     const site = detectSite();
     if (site === 'indodax') return mountSimpleHud({ getConfig: getSimpleConfig });
-    // Mobee is already in rupiah and only gets the panel.
-    if (site === 'mobee') return null;
+    // Rupiah-quoted books (Mobee, Tokocrypto): nothing to convert, the panel is the whole UI.
+    if (isPanelOnlySite(site)) return null;
     if (site === 'bybit') return mountBybitBook();
     if (site === 'okx') return mountOkxBook();
     if (site === 'lbank') return mountLbankBook({ getConfig });
